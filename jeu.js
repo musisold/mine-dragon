@@ -71,7 +71,10 @@ function etapes(){return ETAPES.filter(e=>(S.opt.sou||e.id.indexOf("sou"))&&(e.i
 const boite=k=>{const f=S.f[k];return!f?-1:f[5]===0?0:f[5]===1?(f[3]>=1?2:1):f[3]>=1?3:2}; // 3 = su par cœur
 const solide=k=>boite(k)>=2||(S.f[k]&&S.f[k][1]>=3);
 const nbCoeur=()=>Object.keys(S.f).filter(k=>boite(k)===3).length;
-function ouvertes(){const r=[];const t=etapes();for(const e of t){r.push(e);if(e.id!=="mul"&&e.id!=="div"&&e.f.filter(solide).length<e.f.length*.6)break}
+// Une étape est franchie quand 60 % des calculs sont solides, ou tout de suite si 8 calculs variés sont presque tous sus par cœur.
+const vusDe=e=>e.f.filter(k=>boite(k)>=0),aise=(e,min)=>{const v=vusDe(e);return v.length>=min&&v.filter(k=>boite(k)===3).length>=v.length*.85};
+const franchie=e=>e.f.filter(solide).length>=e.f.length*.6||aise(e,8);
+function ouvertes(){const r=[];const t=etapes();for(const e of t){r.push(e);if(e.id!=="mul"&&e.id!=="div"&&!franchie(e))break}
   t.forEach(e=>{if((e.id==="mul"||e.id==="div")&&r.indexOf(e)<0)r.push(e)});return r}
 // La paroi des dizaines s'ouvre quand 90 % des calculs jusqu'à 20 sont sus par cœur (ou si le parent l'ouvre), puis reste ouverte.
 const partCoeur=()=>{const l=[].concat(...etapes().filter(e=>e.id!=="mul"&&e.id!=="div").map(e=>e.f));return l.filter(k=>boite(k)===3).length/l.length};
@@ -81,21 +84,28 @@ let recents=[];
 function progres(){
   const t=etapes().filter(e=>e.id!=="mul"&&e.id!=="div"),P=S.prog,v=[];let libre=true;
   const garde=(id,x)=>{P[id]=Math.max(P[id]||0,x);v.push(P[id]);if(P[id]<1)libre=false};
-  t.forEach(e=>{if(!libre){v.push(0);return}const but=e.f.length*.6;let n=0;e.f.forEach(k=>{const b=boite(k);n+=solide(k)?1:b===1?.6:b===0?.25:0});garde(e.id,e.f.filter(solide).length>=but?1:Math.min(.95,n/but))});
+  t.forEach(e=>{if(!libre){v.push(0);return}const but=e.f.length*.6;let n=0;e.f.forEach(k=>{const b=boite(k);n+=solide(k)?1:b===1?.6:b===0?.25:0});garde(e.id,franchie(e)?1:Math.min(.95,Math.max(n/but,aise(e,1)?vusDe(e).length/8:0)))});
   if(libre)garde("coeur",paroiOuverte()?1:Math.min(.95,partCoeur()/.9));else v.push(0);
   const i=v.findIndex(x=>x<1);return{v,niv:i<0?v.length:i+1}}
 const barreHtml=(g,mini)=>`<div class="prog${mini?" mini":""}" role="img" aria-label="Niveau ${g.niv} sur ${g.v.length}">${mini?"":`<b class="nv">${g.niv}</b>`}<div class="seg">${g.v.map((x,i)=>`<i class="${i===g.niv-1?"ici":""}"><u style="width:${Math.round(x*100)}%"></u></i>`).join("")}</div>${mini?"":`<span>${couronne}</span>`}</div>`;
 const couronne=`<svg viewBox="0 0 40 32" aria-hidden="true"><path d="M4 9l8 7 8-13 8 13 8-7-4 20H8z" fill="#ffc021" stroke="#c98500" stroke-width="2" stroke-linejoin="round"/><circle cx="20" cy="20" r="3" fill="#e0243f"/></svg>`;
+// Ordre : ce qui est à revoir, puis du nouveau. Un calcul su par cœur ne revient pas avant sa date, sauf s'il ne reste rien d'autre.
 function choisir(facile){
-  const o=ouvertes(),t=[].concat(...o.map(e=>e.f)).filter(k=>recents.indexOf(k)<0),n=Date.now();
-  const app=t.filter(k=>boite(k)>=0&&boite(k)<2),su=t.filter(k=>boite(k)>=2),du=su.filter(k=>S.f[k][2]<n).sort((x,y)=>S.f[x][2]-S.f[y][2]).slice(0,6),nv=t.filter(k=>boite(k)<0);
-  let k;
-  if(facile)k=su.length?al(su):nv.length?nv.sort((x,y)=>rep(x)-rep(y))[ent(0,Math.min(3,nv.length-1))]:al(t);
-  else{const pr=app.filter(k=>S.f[k][2]<n),r=Math.random();
-    if(pr.length&&r<.5)k=al(pr);else if(du.length&&r<.75)k=al(du);
-    else if(nv.length&&app.length<4){const e=al(o.filter(e=>e.f.some(k=>nv.indexOf(k)>=0)));const c=e.f.filter(k=>nv.indexOf(k)>=0);k=c[ent(0,Math.min(5,c.length-1))]}
-    else k=al(su.length?su:pr.length?pr:t)}
-  recents.push(k);if(recents.length>4)recents.shift();return k}
+  const n=Date.now(),o=ouvertes(),tous=[].concat(...o.map(e=>e.f)),t=tous.filter(k=>recents.indexOf(k)<0);
+  const app=t.filter(k=>boite(k)>=0&&boite(k)<2),pr=app.filter(k=>S.f[k][2]<=n),su=t.filter(k=>boite(k)>=2),du=su.filter(k=>S.f[k][2]<=n).sort((x,y)=>S.f[x][2]-S.f[y][2]).slice(0,6);
+  const enCours=tous.filter(k=>boite(k)>=0&&boite(k)<2).length,ne=o.filter(e=>e.f.some(k=>boite(k)<0&&recents.indexOf(k)<0)),der=o.filter(e=>e.id!=="mul"&&e.id!=="div").pop();
+  const vieux=()=>al(su.slice().sort((x,y)=>S.f[x][0]-S.f[y][0]||S.f[x][2]-S.f[y][2]).slice(0,5)); // les moins souvent vus
+  // Nouveau calcul : surtout dans la dernière étape ouverte ; du plus simple au plus dur, ou directement plus dur si tout va vite
+  const nouveau=simple=>{const e=ne.indexOf(der)>=0&&Math.random()<.65?der:al(ne),c=e.f.filter(k=>boite(k)<0&&recents.indexOf(k)<0).sort((x,y)=>rep(x)-rep(y));
+    if(simple||!aise(e,3))return c[ent(0,Math.min(simple?2:5,c.length-1))];return c[ent(Math.floor(c.length*.4),c.length-1)]};
+  let k;const x=Math.random();
+  if(facile)k=du.length?al(du):ne.length&&(!su.length||enCours<3)?nouveau(true):su.length?vieux():al(t);
+  else if(pr.length&&(x<.6||!ne.length))k=al(pr);
+  else if(du.length&&(x<.8||!ne.length))k=al(du);
+  else if(ne.length&&enCours<6)k=nouveau();
+  else if(app.length)k=app.sort((a,b)=>S.f[a][2]-S.f[b][2])[0];
+  else k=ne.length?nouveau():su.length?vieux():al(t);
+  recents.push(k);while(recents.length>8)recents.shift();return k}
 // Mesures pour l'adulte : [calcul, ms avant le premier toucher, réponse donnée, 1 si clavier, minute]. Les 600 dernières premières réponses.
 function mesurer(k,ms,v){S.mes.push([k,Math.round(ms/10)*10,v,S.opt.clav===true?1:0,Math.floor(Date.now()/6e4)]);if(S.mes.length>600)S.mes.splice(0,S.mes.length-600)}
 const mediane=l=>{const t=l.slice().sort((a,b)=>a-b),n=t.length;return n?n%2?t[(n-1)/2]:(t[n/2-1]+t[n/2])/2:0};
@@ -115,7 +125,7 @@ function noter(k,ok,t1,t2){ // t1 = première touche, t2 = dernière touche
   let [vus,js,,iv,fa]=f||[0,0,0,0,2.5];const av=boite(k);
   if(!ok){iv=0;fa=Math.max(1.3,fa-.2)}
   else if(coeur&&iv>=1&&f[2]>n){S.f[k]=[vus+1,js+1,f[2],iv,fa,2,Math.round(t1/100)*100];if(ses)ses.coeur++;return true}
-  else if(coeur){iv=!f?1:iv<.5?(f[5]===2?1:.007):iv<1?1:iv<2?3:Math.min(180,iv*fa);if(f)fa=Math.min(2.8,fa+.05)}
+  else if(coeur){iv=!f?2+Math.random()*2:iv<.5?(f[5]===2?1:.007):iv<1?1:iv<2?3:Math.min(180,iv*fa);if(f)fa=Math.min(2.8,fa+.05)}
   else{iv=iv>=1?Math.max(.5,iv*.4):.003;fa=Math.max(1.3,fa-.1)}
   S.f[k]=[vus+1,js+(ok?1:0),n+Math.round(iv*JOURMS),Math.round(iv*1000)/1000,Math.round(fa*100)/100,ok?(coeur?2:1):0,Math.round(t1/100)*100];
   if(coeur&&ses)ses.coeur++;if(boite(k)>av&&ok&&ses)ses.plus++;return coeur}

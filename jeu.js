@@ -151,6 +151,18 @@ function gagne(prem,coeur,duree){ // le rocher casse toujours : juste du premier
 }
 function tireGemme(rare){const l=rare?GEMMES.slice(3):GEMMES;let r=Math.random()*l.reduce((s,g)=>s+g[3],0);for(const g of l){r-=g[3];if(r<=0)return g}return l[0]}
 
+// Six réponses possibles, un seul toucher. Les pièges ressemblent à de vraies erreurs (à 1 ou 2 près, signe confondu, dizaine).
+function reponses(bon,a,o,b){
+  const pieges=[bon+1,bon-1,bon+2,bon-2];if(o==="+")pieges.push(Math.abs(a-b));if(o==="-")pieges.push(a+b);if(o==="x")pieges.push(a+b,bon+b,bon-b);if(bon>=10)pieges.push(bon-10,bon+10);
+  const s=[bon],l=pieges.filter(x=>x>=0&&x!==bon).sort(()=>Math.random()-.5);let k=3;
+  while(s.length<6){const x=l.length?l.pop():bon+k++;if(s.indexOf(x)<0)s.push(x)}
+  return s.sort((x,y)=>x-y)}
+function saisie(sortie,bon,a,o,b,ok){
+  if(S.opt.clav===true)return pave(sortie,ok);
+  touches=null;const t0=Date.now(),d=document.createElement("div");d.className="clav choix";
+  d.innerHTML=reponses(bon,a,o,b).map(n=>`<button class="touche" data-c="${n}">${n}</button>`).join("");
+  d.querySelectorAll("button").forEach(e=>e.onclick=()=>{const t=Date.now()-t0,n=+e.dataset.c;if(t<250)return;sortie.textContent=n;ok(n,t,()=>{sortie.textContent="\u00a0";e.disabled=true},t)});
+  sortie.textContent="\u00a0";return d}
 // Pavé numérique : ok(valeur, ms avant la première touche)
 let touches=null;
 function pave(sortie,ok){let v="",t1=0,t2=0;const t0=Date.now(),maj=()=>{sortie.textContent=v||"\u00a0"};
@@ -166,7 +178,7 @@ function qCalc(facile){
   let k=null;const r=ses.rev.filter(x=>x.a<=ses.i)[0];if(r&&!facile){k=r.k;ses.rev.splice(ses.rev.indexOf(r),1)}
   k=k||choisir(facile);let{a,o,b}=lire(k);if((o==="+"||o==="x")&&Math.random()<.5)[a,b]=[b,a];
   const q=$("#q");q.innerHTML=`<div class="calc"><em id="n1">${a}</em> ${SIG[o]} <em id="n2">${b}</em> = <span id="r"></span></div><div id="ai" hidden class="aide"><p id="at"></p><div id="an"></div></div>`;let rate=false;
-  q.appendChild(pave($("#r"),(v,ms,vide,der)=>{
+  q.appendChild(saisie($("#r"),rep(k),a,o,b,(v,ms,vide,der)=>{
     if(v===rep(k)){let c=false;if(!rate)c=noter(k,true,ms,der);let du=0;if(!rate&&S.opt.anim!==false){q.querySelector(".clav").style.display="none";const x=$("#ai");x.hidden=false;x.className="";$("#at").hidden=true;q.querySelector(".calc").style.margin="14px 0";du=animer($("#an"),a,o===":"?":":o,b,{v:c?1.6:1,sous:[$("#n1"),$("#n2")]})}
       gagne(!rate,c,du)}
     else{if(!rate){rate=true;noter(k,false,ms,der);if(ses.i+3<ses.plan.length)ses.rev.push({k,a:ses.i+3})}
@@ -189,7 +201,7 @@ function qPas(){
   let et=E.l===0?[e1,e2,e3]:E.l===1?[e1,dir]:[dir],n=0,rate=false;const q=$("#q");
   $(".fosse").style.height="0";
   const montre=()=>{const e=et[n];touches=null;q.innerHTML=`<div class="paroi">${paroi(p)}</div><div class="calc" style="font-size:36px;margin:0">${a} ${s} ${b}</div><p class="cons">${e.t} <b id="r" style="display:inline-block;min-width:44px;border-bottom:4px solid var(--or);color:var(--vert);font-size:25px"></b></p><div id="ai" class="aide" hidden></div>`;
-    q.appendChild(pave($("#r"),(v,ms,vide)=>{
+    q.appendChild(saisie($("#r"),e.r,a,e.r===res?(moins?"-":"+"):"",b,(v,ms,vide)=>{
       if(v===e.r){e.f();n++;if(n<et.length){sons.tic();montre()}else{$(".paroi").innerHTML=paroi(p);
           E.n++;if(!rate){E.ok++;E.run++;E.rate=0;E.p[cle]=(E.p[cle]||0)+1}else{E.run=0;E.rate++;E.p[cle]=0}
           if(E.run>=5&&E.l<2){E.l++;E.run=0;ses.plus++}else if(E.rate>=2&&E.l>0){E.l--;E.rate=0}
@@ -285,12 +297,12 @@ function parent(){
   const o=(id,t,v)=>`<label class="opt"><input type="checkbox" data-o="${id}" ${v?"checked":""}>${t}</label>`;
   pose("parent",`<div class="par corps"><div class="top" style="padding:0"><button class="x" id="x" aria-label="Retour">‹</button><h1 style="font-size:27px">Progrès de ${esc(S.nom)}</h1></div>
   <h2>Minutes de jeu, 7 derniers jours</h2><div class="sem">${js.map(x=>`<div>${x[1]||""}<i style="height:${x[1]/mx*68}px"></i>${x[0]}</div>`).join("")}</div>
-  <p>${S.exp} parties finies. Record de flamme : ${S.fl.best} jour${S.fl.best>1?"s":""}. Protections : ${S.fl.bou} (un jour manqué n'éteint pas la flamme).${net.etat==="ok"?"":" Progrès gardés sur ce téléphone seulement."}</p><h2>Calculs sus par cœur</h2><p class="note">Par cœur : première touche en moins de ${String(S.opt.lim).replace(".",",")} s. Le calcul revient alors après 1 jour, 3 jours, une semaine, etc. Juste mais plus lent : il revient vite. Faux : il revient tout de suite.</p><label class="opt">Limite « par cœur » <select id="lim" class="champ" style="width:auto">${[2,2.5,3,4].map(x=>`<option value="${x}" ${x===S.opt.lim?"selected":""}>${String(x).replace(".",",")} s</option>`).join("")}</select></label>${etapes().map(e=>{const n=e.f.filter(k=>boite(k)>=3).length;return`<div><div class="lig"><span>${e.nom}</span><span>${n} / ${e.f.length}</span></div><div class="barre"><b style="width:${n/e.f.length*100}%"></b></div></div>`}).join("")}
+  <p>${S.exp} parties finies. Record de flamme : ${S.fl.best} jour${S.fl.best>1?"s":""}. Protections : ${S.fl.bou} (un jour manqué n'éteint pas la flamme).${net.etat==="ok"?"":" Progrès gardés sur ce téléphone seulement."}</p><h2>Calculs sus par cœur</h2><p class="note">Par cœur : réponse en moins de ${String(S.opt.lim).replace(".",",")} s. Le calcul revient alors après 1 jour, 3 jours, une semaine, etc. Juste mais plus lent : il revient vite. Faux : il revient tout de suite.</p><label class="opt">Limite « par cœur » <select id="lim" class="champ" style="width:auto">${[2,2.5,3,4].map(x=>`<option value="${x}" ${x===S.opt.lim?"selected":""}>${String(x).replace(".",",")} s</option>`).join("")}</select></label>${etapes().map(e=>{const n=e.f.filter(k=>boite(k)>=3).length;return`<div><div class="lig"><span>${e.nom}</span><span>${n} / ${e.f.length}</span></div><div class="barre"><b style="width:${n/e.f.length*100}%"></b></div></div>`}).join("")}
   <p>${dur.length?`<b>À revoir :</b> ${dur.map(k=>k.replace(/\D/,x=>" "+SIG[x]+" ")).join(", ")}`:"Aucun calcul difficile repéré pour l'instant."}</p>
   <h2>Table d'addition de 1 à 10</h2><div class="tab">${tab}</div><p class="note">Ligne + colonne. Gris : pas vu. Orange : en apprentissage. Vert clair : presque. Vert foncé : par cœur.</p>
   <h2>Passage de la dizaine</h2><div>${o("par","Paroi des dizaines ouverte",paroiOuverte())}</div>${paroiOuverte()?"":`<p class="note">Elle s'ouvrira toute seule quand 90 % des calculs jusqu'à 20 seront sus par cœur (${Math.round(partCoeur()*100)} % aujourd'hui).</p>`}<p ${S.pas.n?"":"hidden"}>Additions : ${nv[S.pas.l]} (${pc(S.pas.ok,S.pas.n)} du premier coup). ${S.rap.n?`Soustractions : ${nv[S.rap.l]} (${pc(S.rap.ok,S.rap.n)}).`:"Les soustractions s'ouvrent quand les additions sont sues de tête."}</p>
   <h2>Mots</h2><p>Bon nombre de jetons : ${pc(m.jok,m.jn)}. Mots séparés : ${pc(m.kok,m.kn)}. Verbe trouvé : ${pc(m.vok,m.vn)}. (Du premier coup.)</p>
-  <h2>Contenu</h2><div>${o("sou","Soustractions",S.opt.sou)}${o("mul","Multiplications jusqu'à 20",S.opt.mul)}${o("div","Divisions jusqu'à 20",S.opt.div)}${o("apo","Phrases avec apostrophe dès maintenant (sinon après 12 réussites)",S.opt.apo==="oui")}${o("modes","Boutons séparés Calculs, Paroi et Mots sur l'accueil",S.opt.modes===true)}${o("anim","Animations avec les tas de pièces",S.opt.anim!==false)}${o("son","Sons",S.opt.son)}</div>
+  <h2>Contenu</h2><div>${o("sou","Soustractions",S.opt.sou)}${o("mul","Multiplications jusqu'à 20",S.opt.mul)}${o("div","Divisions jusqu'à 20",S.opt.div)}${o("apo","Phrases avec apostrophe dès maintenant (sinon après 12 réussites)",S.opt.apo==="oui")}${o("modes","Boutons séparés Calculs, Paroi et Mots sur l'accueil",S.opt.modes===true)}${o("clav","Taper la réponse au clavier au lieu des 6 choix",S.opt.clav===true)}${o("anim","Animations avec les tas de pièces",S.opt.anim!==false)}${o("son","Sons",S.opt.son)}</div>
   <h2>Bons pour la vraie vie</h2><div>${o("vrai","Proposer des bons à "+esc(S.nom),S.opt.vrai)}</div>${S.opt.vrai?`${S.bons.map((b,i)=>b.ok?"":`<div class="opt"><span style="flex:1"><b>${esc(b.t)}</b>, choisi le ${esc(b.d.split("-").reverse().join("/"))}</span><button class="btn" data-d="${i}">C'est fait</button></div>`).join("")}<p class="note">Une expédition finie donne 1 éclat (${S.ecl} en réserve). Changez les idées et leur prix en éclats. Une idée vidée disparaît.</p>${S.rec.concat([["",30]]).map((x,i)=>`<div style="display:flex;gap:8px"><input class="champ" style="flex:1" maxlength="40" data-rn="${i}" value="${esc(x[0])}" aria-label="Récompense ${i+1}" placeholder="Autre idée"><input class="champ" style="width:84px" type="number" min="1" max="999" data-rp="${i}" value="${+x[1]}" aria-label="Prix en éclats"></div>`).join("")}`:""}
   <h2>Sauvegarde</h2><p>${net.etat==="ok"?"Sauvegarde en ligne active. Ouvrez ce même jeu avec le même compte sur un autre téléphone : les joueurs y seront.":"Sauvegarde en ligne indisponible ici : les progrès sont gardés sur ce téléphone. Le code ci-dessous permet de les déplacer."}</p>
   ${window.FAMILLE?`<button class="btn" id="fam" style="width:100%">${FAMILLE.code()?"Copier le lien famille":"Partager entre plusieurs téléphones"}</button><p class="note" id="fm">${FAMILLE.code()?"Ouvrez ce lien une fois sur chaque téléphone. Il donne accès aux parties : gardez-le en famille.":"Crée un lien secret à ouvrir une fois sur chaque téléphone."}</p>`:""}

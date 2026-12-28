@@ -2,27 +2,27 @@
 // Phrase : espace = nouveau mot, "-" = syllabes d'un même mot, "*...*" = le verbe,
 // "_" = apostrophe collée au mot suivant (deux mots, deux jetons). Puis le verbe à l'imparfait (l'aide « Hier »).
 const PHRASES = [
- ["Le dra-gon *dort*","dormait"],["Lé-o *creu-se* un trou","creusait"],["Li-na *trou-ve* un ru-bis","trouvait"],
+ ["Le dra-gon *dort*","dormait"],["Tho-mas *creu-se* la ter-re","creusait"],["Ju-lie *trou-ve* un ru-bis","trouvait"],
  ["Le dra-gon *cra-che* du feu","crachait"],["Pa-pa *por-te* le sac","portait"],["Tu *man-ges* une pom-me","mangeais"],
  ["Le chat *sau-te* sur le mur","sautait"],["Ma sœur *chan-te* très bien","chantait"],["Nous *grim-pons* sur le ro-cher","grimpions"],
- ["Lé-o et Li-na *vont* au parc","allaient"],["Le di-no-sau-re *a* faim","avait"],["Je *cher-che* un dia-mant","cherchais"],
+ ["Tho-mas et Ju-lie *vont* au parc","allaient"],["Le di-no-sau-re *a* faim","avait"],["Je *cher-che* un dia-mant","cherchais"],
  ["Mon frè-re *est* dans la grot-te","était"],["Les en-fants *jou-ent* dans la cour","jouaient"],["Vous *cas-sez* la gros-se pier-re","cassiez"],
  ["Un la-pin *court* dans le jar-din","courait"],["Ma-man *a-chè-te* du cho-co-lat","achetait"],["La pe-ti-te fil-le *des-si-ne* un dra-gon","dessinait"],
  ["Le mi-neur *al-lu-me* sa lam-pe","allumait"],["Tu *tiens* la cor-de","tenais"],["Mes co-pains *gar-dent* le tré-sor","gardaient"],
- ["Le vol-can *fu-me* ce ma-tin","fumait"],["Li-na *lit* un li-vre de di-no-sau-res","lisait"],["Je *vois* une pier-re bleue","voyais"],
- ["Le roi *por-te* une cou-ron-ne","portait"],["Nous *a-vons* deux pel-les","avions"],["Lé-o *mon-te* sur la mon-ta-gne","montait"],
+ ["Le vol-can *est* très grand","était"],["Ju-lie *lit* un li-vre de di-no-sau-res","lisait"],["Je *vois* une pier-re bleue","voyais"],
+ ["Le roi *por-te* une cou-ron-ne","portait"],["Nous *a-vons* deux pel-les","avions"],["Tho-mas *mon-te* sur la mon-ta-gne","montait"],
  ["Le pe-tit dra-gon *vo-le* très haut","volait"],["Les pi-ra-tes *ca-chent* le cof-fre","cachaient"],["Tu *es* mon meil-leur co-pain","étais"],
  ["La sou-ris *man-ge* du fro-ma-ge","mangeait"],["Mon pa-pi *ra-con-te* une his-toi-re","racontait"],["Le tri-cé-ra-tops *a* trois cor-nes","avait"],
- ["Li-na *met* son cas-que rou-ge","mettait"],["Vous *re-gar-dez* les é-toi-les","regardiez"],["Le train *en-tre* dans le tun-nel","entrait"],
+ ["Ju-lie *met* son cas-que rou-ge","mettait"],["Vous *re-gar-dez* les é-toi-les","regardiez"],["Le train *en-tre* dans le tun-nel","entrait"],
  ["Je *bois* un ver-re de lait","buvais"],["Les dra-gons *ai-ment* les pier-res pré-ci-eu-ses","aimaient"],["Un hi-bou *dort* dans la grot-te","dormait"],
- ["Lé-o *fait* un gros nœud","faisait"]
+ ["Tho-mas *fait* un gros nœud","faisait"]
 ].map(x=>x.slice());
 const PHRASES_APO = [
- ["Lé-o *va* à l'_é-co-le","allait"],["Li-na *trou-ve* de l'_or","trouvait"],["L'_oi-seau *chan-te*","chantait"],
+ ["Ju-lie *ai-me* l'_é-co-le","aimait"],["Ju-lie *trou-ve* de l'_or","trouvait"],["L'_oi-seau *chan-te*","chantait"],
  ["J'_*ai* un dra-gon","avais"],["Le mi-neur *boit* de l'_eau","buvait"],["J'_*ai-me* les dia-mants","aimais"],
  ["L'_ours *dort* dans la grot-te","dormait"],["Papa *ou-vre* l'_ar-moi-re".replace("Papa","Pa-pa"),"ouvrait"],
- ["Lé-o et Li-na *vont* à l'_é-co-le","allaient"],["Le chat d'_Em-ma *sau-te* sur le lit","sautait"],
- ["L'_œuf du dra-gon *est* vert","était"],["Tu *grim-pes* sur l'_é-chel-le","grimpais"]
+ ["Tho-mas et Ju-lie *vont* à l'_é-co-le","allaient"],["Le chat d'_A-li-ce *sau-te* sur le lit","sautait"],
+ ["L'_œuf *est* dans le nid","était"],["Tu *grim-pes* sur l'_é-chel-le","grimpais"]
 ];
 function lirePhrase(p){
   const mots=[];

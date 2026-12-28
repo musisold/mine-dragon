@@ -12,7 +12,7 @@ const net={db:null,pret:false,etat:"attente",sale:{},occupe:false,t:0};
 function valide(d){return!!d&&d.v>=1&&typeof d.id==="string"&&/^j[a-z0-9]+$/.test(d.id)&&typeof d.nom==="string"&&typeof d.rev==="number"}
 function neuf(nom){return{v:1,id:"j"+Date.now().toString(36)+ent(100,999),nom,rev:0,exp:0,or:0,gem:{},os:{},drag:{nom:"",peau:"emeraude",acc:[]},ach:["emeraude"],cof:0,sansOs:0,
  jours:{},fl:{n:0,best:0,der:"",bou:2},f:{},pas:{l:0,run:0,rate:0,n:0,ok:0,p:{}},rap:{l:0,run:0,rate:0,n:0,ok:0,p:{}},mots:{jn:0,jok:0,kn:0,kok:0,vn:0,vok:0,vus:{}},
- opt:{sou:true,mul:false,div:false,apo:"auto",son:true,lim:2.5,vrai:true},ecl:0,bons:[],rec:clone(RECOMPENSES)}}
+ opt:{sou:true,mul:false,div:false,apo:"auto",son:true,lim:2.5,vrai:true},prog:{},mes:[],ecl:0,bons:[],rec:clone(RECOMPENSES)}}
 // COMPATIBILITÉ : une partie d'une ancienne version reçoit les champs qui lui manquent ; rien de ce qu'elle contient n'est effacé.
 // Règles : ne jamais renommer un champ, un calcul ("7+2") ou un objet ; seulement en ajouter dans neuf(). Sinon, convertir ici.
 const objet=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
@@ -77,6 +77,15 @@ function ouvertes(){const r=[];const t=etapes();for(const e of t){r.push(e);if(e
 const partCoeur=()=>{const l=[].concat(...etapes().filter(e=>e.id!=="mul"&&e.id!=="div").map(e=>e.f));return l.filter(k=>boite(k)===3).length/l.length};
 const paroiOuverte=()=>S.opt.par===true||partCoeur()>=.9;
 let recents=[];
+// Progrès total : un morceau par étape, le dernier pour « tout ≤ 20 par cœur ». S.prog garde le meilleur niveau atteint, la barre ne recule donc jamais.
+function progres(){
+  const t=etapes().filter(e=>e.id!=="mul"&&e.id!=="div"),P=S.prog,v=[];let libre=true;
+  const garde=(id,x)=>{P[id]=Math.max(P[id]||0,x);v.push(P[id]);if(P[id]<1)libre=false};
+  t.forEach(e=>{if(!libre){v.push(0);return}const but=e.f.length*.6;let n=0;e.f.forEach(k=>{const b=boite(k);n+=solide(k)?1:b===1?.6:b===0?.25:0});garde(e.id,e.f.filter(solide).length>=but?1:Math.min(.95,n/but))});
+  if(libre)garde("coeur",paroiOuverte()?1:Math.min(.95,partCoeur()/.9));else v.push(0);
+  const i=v.findIndex(x=>x<1);return{v,niv:i<0?v.length:i+1}}
+const barreHtml=(g,mini)=>`<div class="prog${mini?" mini":""}" role="img" aria-label="Niveau ${g.niv} sur ${g.v.length}">${mini?"":`<b class="nv">${g.niv}</b>`}<div class="seg">${g.v.map((x,i)=>`<i class="${i===g.niv-1?"ici":""}"><u style="width:${Math.round(x*100)}%"></u></i>`).join("")}</div>${mini?"":`<span>${couronne}</span>`}</div>`;
+const couronne=`<svg viewBox="0 0 40 32" aria-hidden="true"><path d="M4 9l8 7 8-13 8 13 8-7-4 20H8z" fill="#ffc021" stroke="#c98500" stroke-width="2" stroke-linejoin="round"/><circle cx="20" cy="20" r="3" fill="#e0243f"/></svg>`;
 function choisir(facile){
   const o=ouvertes(),t=[].concat(...o.map(e=>e.f)).filter(k=>recents.indexOf(k)<0),n=Date.now();
   const app=t.filter(k=>boite(k)>=0&&boite(k)<2),su=t.filter(k=>boite(k)>=2),du=su.filter(k=>S.f[k][2]<n).sort((x,y)=>S.f[x][2]-S.f[y][2]).slice(0,6),nv=t.filter(k=>boite(k)<0);
@@ -87,6 +96,20 @@ function choisir(facile){
     else if(nv.length&&app.length<4){const e=al(o.filter(e=>e.f.some(k=>nv.indexOf(k)>=0)));const c=e.f.filter(k=>nv.indexOf(k)>=0);k=c[ent(0,Math.min(5,c.length-1))]}
     else k=al(su.length?su:pr.length?pr:t)}
   recents.push(k);if(recents.length>4)recents.shift();return k}
+// Mesures pour l'adulte : [calcul, ms avant le premier toucher, réponse donnée, 1 si clavier, minute]. Les 600 dernières premières réponses.
+function mesurer(k,ms,v){S.mes.push([k,Math.round(ms/10)*10,v,S.opt.clav===true?1:0,Math.floor(Date.now()/6e4)]);if(S.mes.length>600)S.mes.splice(0,S.mes.length-600)}
+const mediane=l=>{const t=l.slice().sort((a,b)=>a-b),n=t.length;return n?n%2?t[(n-1)/2]:(t[n/2-1]+t[n/2])/2:0};
+const sec=x=>(x/1000).toFixed(1).replace(".",",")+" s";
+function tempsHtml(){
+  const cl=S.opt.clav===true?1:0,M=S.mes.filter(m=>m[1]<60000&&m[3]===cl),B=M.filter(m=>m[2]===rep(m[0])),L=S.opt.lim*1000;
+  if(B.length<5)return`<h2>Temps de réponse</h2><p class="note">Les temps s'afficheront après quelques calculs.</p>`;
+  const bornes=[[0,1000,"0–1"],[1000,1500,"1–1,5"],[1500,2000,"1,5–2"],[2000,2500,"2–2,5"],[2500,3000,"2,5–3"],[3000,4000,"3–4"],[4000,6000,"4–6"],[6000,10000,"6–10"],[10000,1e9,"10 +"]].map(b=>({t:b[2],vite:b[1]<=L,n:B.filter(m=>m[1]>=b[0]&&m[1]<b[1]).length})),mx=Math.max(...bornes.map(b=>b.n));
+  const F=M.filter(m=>m[2]!==rep(m[0]));
+  return`<h2>Temps de réponse</h2><p>Temps habituel : <b>${sec(mediane(B.map(m=>m[1])))}</b> pour une bonne réponse${F.length>2?`, ${sec(mediane(F.map(m=>m[1])))} pour une erreur`:""}. Du premier coup : ${Math.round(B.length/M.length*100)} % sur ${M.length} calculs.</p>
+  <div class="tps">${bornes.map(b=>`<div><span>${b.t} s</span><i><u class="${b.vite?"vite":""}" style="width:${b.n/mx*100}%"></u></i><b>${b.n}</b></div>`).join("")}</div><p class="note">En vert : compté « par cœur ». Deux bosses séparées montrent où finit le par cœur et où commence le calcul.</p>
+  ${etapes().map(e=>{const x=B.filter(m=>e.f.indexOf(m[0])>=0).map(m=>m[1]);return x.length<3?"":`<div class="lig"><span>${e.nom}</span><span>${sec(mediane(x))}</span></div>`}).join("")}
+  <button class="btn" id="cm">Copier les mesures</button><p class="note" id="cn">Sans prénom. À coller dans une conversation pour les faire analyser.</p>`}
+const mesuresTexte=()=>"Mesures La mine du dragon ; limite "+S.opt.lim+" s\ncalcul;ms;réponse;juste;clavier;date\n"+S.mes.map(m=>{const d=new Date(m[4]*6e4);return[m[0],m[1],m[2],m[2]===rep(m[0])?1:0,m[3],jour(d)+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")].join(";")}).join("\n");
 function noter(k,ok,t1,t2){ // t1 = première touche, t2 = dernière touche
   const L=S.opt.lim*1000,coeur=ok&&t1<=L&&t2<=L+1200,f=S.f[k],n=Date.now();
   let [vus,js,,iv,fa]=f||[0,0,0,0,2.5];const av=boite(k);
@@ -103,7 +126,7 @@ const peut=(n,f)=>{const e=$("#"+n);if(e)e.addEventListener("click",f)};
 const NIV={joueurs:0,maison:1};let niv=0,cur=0,enRoute=0;
 function cale(){if(enRoute)return;try{while(cur<niv)history.pushState({d:++cur},"");
   if(cur>niv){const n=niv-cur;cur=niv;enRoute=setTimeout(()=>{enRoute=0;cale()},700);history.go(n)}}catch(e){}}
-try{history.replaceState({d:0},"")}catch(e){}
+try{history.scrollRestoration="manual";history.replaceState({d:0},"")}catch(e){}
 addEventListener("popstate",e=>{const d=(e.state&&e.state.d)||0;
   if(enRoute){clearTimeout(enRoute);enRoute=0;cur=d;cale();return}
   cur=d;
@@ -127,7 +150,7 @@ function maison(){
   const dn=auj().e,e=dn?(dn-1)%3+1:0,st=stade(S.exp),gr=[150,190,220,245,260][st],tr=S.opt.modes===true;
   pose("maison",`<div class="scene respire grande">${decor}<div class="hud"><div class="pil flam" aria-label="Flamme : ${fl()} jours">${flamme}${fl()}</div><button class="pil qui" id="chg">${esc(S.nom)}</button><button class="pil fin" id="par" aria-label="Espace adulte, garder le doigt appuyé">${roue}</button></div>
   <div class="drag" style="width:min(${gr}px,72vw);height:min(${gr*.9}px,40vh)">${drag()}</div></div>
-  <div class="corps simple"><button class="gros jouer" id="go">${pioche}Jouer</button>
+  <div class="corps simple">${S.exp?barreHtml(progres()):""}<button class="gros jouer" id="go">${pioche}Jouer</button>
   <div class="jour" aria-label="${e} coffre sur 3 aujourd'hui">${[0,1,2].map(i=>`<i class="${i<e?"on":""}">${coffre(i<e,i===2)}</i>`).join("")}</div>
   ${S.exp?`<div class="deux"><button class="btn tuile" id="tre">${gemme("#e0243f")}Trésors</button>${S.opt.vrai?`<button class="btn tuile" id="vra">${cadeau}Cadeaux</button>`:""}</div>`:""}
   ${tr&&S.exp?`<div class="trois"><button class="btn" data-m="c">Calculs</button><button class="btn" data-m="p" ${paroiOuverte()?"":"disabled"}>Paroi</button><button class="btn" data-m="m">Mots</button></div>`:""}</div>`);
@@ -138,12 +161,12 @@ function maison(){
 
 /* ---------- Expédition ---------- */
 const PLANS={x:"FcjcpccKpF",c:"FcccFccccF",p:"pppppp",m:"jKjKjK"};
-function partir(m){let plan=PLANS[m];if(m==="x"&&!S.exp)plan="FFjFpF";if(!paroiOuverte())plan=plan.replace(/p/g,S.exp?"c":"F");else if(!S.opt.par)S.opt.par=true;ses={m,plan:plan.split(""),i:0,or:0,gem:[],plus:0,coeur:0,prem:0,rev:[],aide:false};sons.tic();question()}
+function partir(m){let plan=PLANS[m];if(m==="x"&&!S.exp)plan="FFjFpF";if(!paroiOuverte())plan=plan.replace(/p/g,S.exp?"c":"F");else if(!S.opt.par)S.opt.par=true;ses={m,plan:plan.split(""),i:0,or:0,gem:[],plus:0,coeur:0,prem:0,rev:[],aide:false,av:progres()};sons.tic();question()}
 let debut=0;
 function question(){
   if(lecteur)lecteur.pause();
   if(ses.i>=ses.plan.length)return fin();
-  pose("jeu",`<div class="top"><button class="x" id="x" aria-label="Arrêter">×</button><div class="chemin" aria-label="${ses.i} sur ${ses.plan.length}">${ses.plan.map((z,i)=>`<i class="${i<ses.i?"fait":i===ses.i?"ici":""}"></i>`).join("")}<b>${coffre(0)}</b></div></div>
+  pose("jeu",`<div class="top"><button class="x" id="x" aria-label="Arrêter">×</button><div class="chemin" aria-label="${ses.i} sur ${ses.plan.length}">${ses.plan.map((z,i)=>`<i class="${i<ses.i?"fait":i===ses.i?"ici":""}"></i>`).join("")}<b>${coffre(0)}</b></div></div>${barreHtml(progres(),true)}
   <div class="fosse"><div class="drag">${drag()}</div>${S.exp||1?pioche:""}<div class="bulle" id="bulle"></div><div class="roc">${rocher(ses.i+S.exp)}</div><div class="butin" id="butin"></div></div><section class="q" id="q"></section>`);
   peut("x",quitter);debut=Date.now();ses.aide=false;const t=ses.plan[ses.i];
   if(t==="p")qPas();else if(t==="j")(parle()?qJetons:qCoupe)();else if(t==="K")qCoupe();else qCalc(t==="F");
@@ -190,6 +213,7 @@ function qCalc(facile){
   k=k||choisir(facile);let{a,o,b}=lire(k);if((o==="+"||o==="x")&&Math.random()<.5)[a,b]=[b,a];
   const q=$("#q");q.innerHTML=`<div class="calc"><em id="n1">${a}</em> ${SIG[o]} <em id="n2">${b}</em> = <span id="r"></span></div><div id="ai" hidden class="aide"><p id="at"></p><div id="an"></div></div>`;let rate=false;
   q.appendChild(saisie($("#r"),rep(k),a,o,b,(v,ms,vide,der)=>{
+    if(!rate)mesurer(k,ms,v);
     if(v===rep(k)){let c=false;if(!rate)c=noter(k,true,ms,der);let du=0;if(!rate&&S.opt.anim!==false){q.querySelector(".clav").style.display="none";const x=$("#ai");x.hidden=false;x.className="";$("#at").hidden=true;q.querySelector(".calc").style.margin="14px 0";du=animer($("#an"),a,o===":"?":":o,b,{v:c?1.6:1,sous:[$("#n1"),$("#n2")]})}
       gagne(!rate,c,du)}
     else{if(!rate){rate=true;noter(k,false,ms,der);if(ses.i+3<ses.plan.length)ses.rev.push({k,a:ses.i+3})}
@@ -251,7 +275,15 @@ function verbe(p,prem,msg,muet){const q=$("#q");let rate=false;bulle(msg);
 function qCoupe(){
   const p=prendrePhrase(),q=$("#q"),sy=[],bon=[];touches=null;p.mots.forEach((m,i)=>m.s.forEach((s,k)=>{sy.push(i===0&&k===0?s.toLowerCase():s);bon.push(k===m.s.length-1)}));bon.pop();
   q.innerHTML=`<p class="cons"><b>Coupe</b> entre les mots</p>${ecoute()}<div class="syl">${sy.map((s,i)=>`<span>${esc(s)}</span>${i<bon.length?`<button data-i="${i}" aria-label="Couper après ${esc(s)}"></button>`:""}`).join("")}</div><div id="ai" class="aide" hidden></div><button class="gros" id="ok" style="margin-top:auto">OK</button>`;
-  peut("ec",()=>dis(p.texte));let rate=false;const bs=$$(".syl button");bs.forEach(b=>b.onclick=()=>{b.classList.toggle("on");b.classList.remove("faux");sons.tic()});
+  peut("ec",()=>dis(p.texte));let rate=false;const bs=$$(".syl button");const z=q.querySelector(".syl");
+  // Lignes fixées d'avance, à la largeur « tout coupé » : rien ne saute à la ligne quand un espace s'ouvre
+  const large=z.clientWidth-4,sp=[...z.querySelectorAll("span")],lg=sp.map(e=>e.offsetWidth);let li=null,w=1e9;
+  sp.forEach((e,i)=>{if(w+lg[i]+34>large){li=document.createElement("div");li.className="ligne";z.appendChild(li);w=0}w+=lg[i]+34;li.appendChild(e);if(bs[i])li.appendChild(bs[i])});
+  const serre=()=>{const n=bs.filter(b=>b.classList.contains("on")).length;z.style.setProperty("--e",Math.max(3,8-2*n)+"px");
+    sp.forEach((e,i)=>{e.classList.toggle("deb",!i||bs[i-1].classList.contains("on"));e.classList.toggle("fin",!bs[i]||bs[i].classList.contains("on"))})};serre();
+  const bascule=b=>{b.classList.toggle("on");b.classList.remove("faux");sons.tic();serre()};
+  // L'espace est étroit : un toucher à côté choisit le plus proche de la même ligne
+  z.onclick=e=>{let b=e.target.closest("button");if(!b||e.detail){const l=e.target.closest(".ligne");if(!l)return;let m=32;b=null;l.querySelectorAll("button").forEach(c=>{const k=c.getBoundingClientRect(),d=Math.abs(e.clientX-(k.left+k.width/2));if(d<m){m=d;b=c}})}if(b)bascule(b)};
   peut("ok",()=>{const f=bs.filter((b,i)=>b.classList.contains("on")!==bon[i]);if(!rate)S.mots.kn++;
     if(!f.length){if(!rate)S.mots.kok++;q.querySelector(".cons").textContent=p.texte;gagne(!rate)}
     else{rate=true;sons.non();bulle(al(PRESQUE));f.forEach(b=>b.classList.add("faux"));const h=$("#ai");h.hidden=false;h.innerHTML=`${syll(p)?syll(p)+"<br>":""}Change les endroits en rouge.`}});
@@ -271,7 +303,9 @@ function fin(){
   pose("fin",`<div class="corps fete"><button class="cof" id="cof" aria-label="Ouvrir le coffre">${coffre(0,gros)}</button><h1 id="ct">Tape !</h1></div>`);
   peut("cof",()=>{n++;bip([200+n*120,300+n*120]);if(n<3){$("#cof").style.transform=`scale(${1+n*.12})`;return}if(n>3)return;sons.fete();
     const ev=stade(S.exp)>avant;
-    $(".corps").innerHTML=`<div class="cado ${g.dino?"large":""}">${g.h}</div><h1>${esc(g.t)}</h1><div class="petits">${S.opt.vrai?`<div>${gemme("#bff0ff")}+1</div>`:""}${nf?`<div>${flamme}${f.n}</div>`:""}</div><button class="gros jouer" id="enc">${ev?"Oh !":pioche+"Encore !"}</button>${ev?"":`<button class="btn rond" id="m" aria-label="Retour à l'accueil">${maisonSvg}</button>`}`;
+    $(".corps").innerHTML=`<div class="cado ${g.dino?"large":""}">${g.h}</div><h1>${esc(g.t)}</h1><div class="petits">${S.opt.vrai?`<div>${gemme("#bff0ff")}+1</div>`:""}${nf?`<div>${flamme}${f.n}</div>`:""}</div>${barreHtml(s.av)}<p id="np" role="status">&nbsp;</p><button class="gros jouer" id="enc">${ev?"Oh !":pioche+"Encore !"}</button>${ev?"":`<button class="btn rond" id="m" aria-label="Retour à l'accueil">${maisonSvg}</button>`}`;
+    const ap=progres(),ici=tour;setTimeout(()=>{if(ici!==tour)return;$$(".prog u").forEach((u,i)=>{u.style.width=Math.round(ap.v[i]*100)+"%"});
+      if(ap.niv>s.av.niv){$(".prog .nv").textContent=ap.niv;$(".prog").classList.add("monte");$("#np").textContent="Niveau "+ap.niv+" !";sons.fete()}},700);
     peut("enc",()=>ev?evolue(avant):partir(s.m));peut("m",maison)});
 }
 function evolue(av){
@@ -308,7 +342,7 @@ function parent(){
   const o=(id,t,v)=>`<label class="opt"><input type="checkbox" data-o="${id}" ${v?"checked":""}>${t}</label>`;
   pose("parent",`<div class="par corps"><div class="top" style="padding:0"><button class="x" id="x" aria-label="Retour">‹</button><h1 style="font-size:27px">Progrès de ${esc(S.nom)}</h1></div>
   ${window.FAMILLE?`<h2>Code secret</h2><p>${FAMILLE.code()?"Ce téléphone est relié. Tapez le même code sur un autre téléphone pour y retrouver tous les joueurs.":"Choisissez une phrase secrète et tapez-la sur chaque téléphone : tous les joueurs y seront."}</p><button class="btn" id="fam" style="width:100%">${FAMILLE.code()?"Changer de code":"Entrer un code secret"}</button>${FAMILLE.code()?`<button class="btn" id="fc" style="width:100%;margin-top:8px">Copier le lien d'accès</button><p class="note" id="fs">Ce lien donne accès à tous les joueurs, sans code à taper. À n'envoyer qu'à la famille.</p>`:""}`:""}<h2>Minutes de jeu, 7 derniers jours</h2><div class="sem">${js.map(x=>`<div>${x[1]||""}<i style="height:${x[1]/mx*68}px"></i>${x[0]}</div>`).join("")}</div>
-  <p>${S.exp} parties finies. Record de flamme : ${S.fl.best} jour${S.fl.best>1?"s":""}. Protections : ${S.fl.bou} (un jour manqué n'éteint pas la flamme).${net.etat==="ok"?"":" Progrès gardés sur ce téléphone seulement."}</p><h2>Calculs sus par cœur</h2><p class="note">Par cœur : réponse en moins de ${String(S.opt.lim).replace(".",",")} s. Le calcul revient alors après 1 jour, 3 jours, une semaine, etc. Juste mais plus lent : il revient vite. Faux : il revient tout de suite.</p><label class="opt">Limite « par cœur » <select id="lim" class="champ" style="width:auto">${[2,2.5,3,4].map(x=>`<option value="${x}" ${x===S.opt.lim?"selected":""}>${String(x).replace(".",",")} s</option>`).join("")}</select></label>${etapes().map(e=>{const n=e.f.filter(k=>boite(k)>=3).length;return`<div><div class="lig"><span>${e.nom}</span><span>${n} / ${e.f.length}</span></div><div class="barre"><b style="width:${n/e.f.length*100}%"></b></div></div>`}).join("")}
+  <p>${S.exp} parties finies. Record de flamme : ${S.fl.best} jour${S.fl.best>1?"s":""}. Protections : ${S.fl.bou} (un jour manqué n'éteint pas la flamme).${net.etat==="ok"?"":" Progrès gardés sur ce téléphone seulement."}</p><h2>Calculs sus par cœur</h2><p class="note">Par cœur : réponse en moins de ${String(S.opt.lim).replace(".",",")} s. Le calcul revient alors après 1 jour, 3 jours, une semaine, etc. Juste mais plus lent : il revient vite. Faux : il revient tout de suite.</p><label class="opt">Limite « par cœur » <select id="lim" class="champ" style="width:auto">${[2,2.5,3,4].map(x=>`<option value="${x}" ${x===S.opt.lim?"selected":""}>${String(x).replace(".",",")} s</option>`).join("")}</select></label>${etapes().map(e=>{const n=e.f.filter(k=>boite(k)>=3).length;return`<div><div class="lig"><span>${e.nom}</span><span>${n} / ${e.f.length}</span></div><div class="barre"><b style="width:${n/e.f.length*100}%"></b></div></div>`}).join("")}${tempsHtml()}
   <p>${dur.length?`<b>À revoir :</b> ${dur.map(k=>k.replace(/\D/,x=>" "+SIG[x]+" ")).join(", ")}`:"Aucun calcul difficile repéré pour l'instant."}</p>
   <h2>Table d'addition de 1 à 10</h2><div class="tab">${tab}</div><p class="note">Ligne + colonne. Gris : pas vu. Orange : en apprentissage. Vert clair : presque. Vert foncé : par cœur.</p>
   <h2>Passage de la dizaine</h2><div>${o("par","Paroi des dizaines ouverte",paroiOuverte())}</div>${paroiOuverte()?"":`<p class="note">Elle s'ouvrira toute seule quand 90 % des calculs jusqu'à 20 seront sus par cœur (${Math.round(partCoeur()*100)} % aujourd'hui).</p>`}<p ${S.pas.n?"":"hidden"}>Additions : ${nv[S.pas.l]} (${pc(S.pas.ok,S.pas.n)} du premier coup). ${S.rap.n?`Soustractions : ${nv[S.rap.l]} (${pc(S.rap.ok,S.rap.n)}).`:"Les soustractions s'ouvrent quand les additions sont sues de tête."}</p>
@@ -324,6 +358,7 @@ function parent(){
   $$("[data-rn],[data-rp]").forEach(e=>e.onchange=()=>{const l=$$("[data-rn]").map((n,i)=>[n.value.trim(),Math.max(1,Math.min(999,Math.round(+$$("[data-rp]")[i].value)||30))]).filter(x=>x[0]),plus=l.length!==S.rec.length;S.rec=l;sauve();if(plus){const y=scrollY;parent();scrollTo(0,y)}});
   peut("fam",importer);
   peut("fc",()=>{const l=FAMILLE.lien(),rate=()=>{$("#fs").textContent=l};try{navigator.clipboard.writeText(l).then(()=>{$("#fs").textContent="Lien copié. Collez-le dans un message."},rate)}catch(e){rate()}});
+  peut("cm",()=>{const t=mesuresTexte(),rate=()=>{$("#cn").innerHTML=`Copiez tout ce texte :<textarea class="champ" id="ct2" rows="4" readonly></textarea>`;$("#ct2").value=t;$("#ct2").select()};try{navigator.clipboard.writeText(t).then(()=>{$("#cn").textContent="Mesures copiées."},rate)}catch(e){rate()}});
   peut("cop",()=>{const c="MINE1:"+btoa(unescape(encodeURIComponent(JSON.stringify(S))));$("#zc").innerHTML=`<p id="zm" class="note">Copiez tout ce texte et envoyez-le à l'autre téléphone.</p><textarea class="champ" id="zt" rows="3" readonly></textarea>`;$("#zt").value=c;$("#zt").select();try{navigator.clipboard.writeText(c).then(()=>{$("#zm").textContent="Code copié. Envoyez-le à l'autre téléphone par message."},()=>{})}catch(e){}});
 }
 function importer(){return window.FAMILLE?secret():transfert()}

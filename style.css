@@ -58,7 +58,7 @@ svg{display:block;width:100%;height:100%}
 .jets button{width:46px;height:46px;padding:0;background:none}.jets button svg{animation:pop .25s}
 .mots{display:flex;flex-wrap:wrap;gap:12px 9px;justify-content:center}
 .mot{background:none;padding:2px 3px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:22px;font-weight:700}.mot i{width:46px;height:46px;transition:transform .35s}.mot.pose i{opacity:.18}.mot.verbe i{transform:rotateY(180deg)}.mot.verbe{color:#c01a36}
-.syl{display:flex;flex-direction:column;align-items:center;gap:12px;--e:8px;width:100%;touch-action:manipulation}.ligne{display:flex;align-items:center;min-height:56px}
+.syl{display:flex;flex-direction:column;align-items:center;gap:12px;--e:8px;width:100%;touch-action:manipulation}.ligne{display:flex;align-items:center;min-height:56px;width:max-content;transition:transform .22s}
 .syl span{background:#ffe1a0;padding:9px 2px;font-size:25px;line-height:34px;font-weight:700;white-space:nowrap;transition:border-radius .22s}.syl span.deb{border-radius:12px 0 0 12px;padding-left:6px}.syl span.fin{border-radius:0 12px 12px 0;padding-right:6px}.syl span.deb.fin{border-radius:12px}
 .syl button{width:var(--e);height:52px;background:#ffe1a0;border-radius:0;padding:0;position:relative;transition:width .22s cubic-bezier(.3,1.5,.5,1),background .15s}.syl button::after{content:"";position:absolute;left:50%;margin-left:-1px;top:15px;bottom:15px;border-left:2px dotted #c98f2e}
 .syl button.on{width:26px;background:none}.syl button.on::after{border-left:5px solid var(--roc);border-radius:3px;top:3px;bottom:3px;margin-left:-2.5px}.syl button.faux{background:#ff9d85;width:14px}.syl button.on.faux{width:26px;border-radius:8px}
@@ -109,3 +109,4 @@ svg{display:block;width:100%;height:100%}
 .conf{position:fixed;inset:0;overflow:hidden;pointer-events:none}.conf i{position:absolute;top:-20px;width:10px;height:16px;border-radius:2px;animation:tombe 2s linear both}@keyframes tombe{to{transform:translateY(105vh) rotate(620deg)}}
 @media(prefers-reduced-motion:reduce){.conf{display:none}}
 @media(max-height:600px){.bil span{width:54px;height:54px}.bil span:nth-child(2){width:70px;height:70px}.fete .cof{width:min(170px,46vw)}.fete h1{font-size:29px}}
+.syl button.bout{display:none}

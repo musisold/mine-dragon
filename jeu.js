@@ -292,12 +292,16 @@ function qCoupe(){
   peut("ec",()=>dis(p.texte));let rate=false;const bs=$$(".syl button");const z=q.querySelector(".syl");
   // Lignes fixées d'avance, à la largeur « tout coupé » : rien ne saute à la ligne quand un espace s'ouvre
   const large=z.clientWidth-4,sp=[...z.querySelectorAll("span")],lg=sp.map(e=>e.offsetWidth);let li=null,w=1e9;
-  sp.forEach((e,i)=>{if(w+lg[i]+34>large){li=document.createElement("div");li.className="ligne";z.appendChild(li);w=0}w+=lg[i]+34;li.appendChild(e);if(bs[i])li.appendChild(bs[i])});
-  const serre=()=>{const n=bs.filter(b=>b.classList.contains("on")).length;z.style.setProperty("--e",Math.max(3,8-2*n)+"px");
-    sp.forEach((e,i)=>{e.classList.toggle("deb",!i||bs[i-1].classList.contains("on"));e.classList.toggle("fin",!bs[i]||bs[i].classList.contains("on"))})};serre();
+  // On ne va à la ligne qu'entre deux mots, jamais au milieu d'un mot ; le bout de ligne compte comme déjà coupé (« bout »)
+  const mot=i=>{let t=lg[i]+34;for(let k=i;k<bon.length&&!bon[k];k++)t+=lg[k+1]+8;return t};
+  sp.forEach((e,i)=>{if((!i||bon[i-1])&&w+mot(i)>large){if(i)bs[i-1].classList.add("on","bout");li=document.createElement("div");li.className="ligne";z.appendChild(li);w=0}w+=lg[i]+(i<bon.length&&!bon[i]?8:34);li.appendChild(e);if(bs[i])li.appendChild(bs[i])});
+  const serre=()=>{const n=bs.filter(b=>b.classList.contains("on")&&!b.classList.contains("bout")).length;z.style.setProperty("--e",Math.max(3,8-2*n)+"px");
+    sp.forEach((e,i)=>{e.classList.toggle("deb",!i||bs[i-1].classList.contains("on"));e.classList.toggle("fin",!bs[i]||bs[i].classList.contains("on"))});
+    // Trop de coupures dans une ligne : elle rétrécit un peu au lieu de sortir de l'écran
+    z.querySelectorAll(".ligne").forEach(l=>{let t=0;l.querySelectorAll("span").forEach(e=>{t+=lg[sp.indexOf(e)]+(e.classList.contains("deb")?4:0)+(e.classList.contains("fin")?4:0)});l.querySelectorAll("button:not(.bout)").forEach(b=>{t+=b.classList.contains("on")?26:b.classList.contains("faux")?14:8});l.style.transform=t>large?`scale(${(large/t).toFixed(3)})`:""})};serre();
   const bascule=b=>{b.classList.toggle("on");b.classList.remove("faux");sons.tic();serre()};
   // L'espace est étroit : un toucher à côté choisit le plus proche de la même ligne
-  z.onclick=e=>{let b=e.target.closest("button");if(!b||e.detail){const l=e.target.closest(".ligne");if(!l)return;let m=32;b=null;l.querySelectorAll("button").forEach(c=>{const k=c.getBoundingClientRect(),d=Math.abs(e.clientX-(k.left+k.width/2));if(d<m){m=d;b=c}})}if(b)bascule(b)};
+  z.onclick=e=>{let b=e.target.closest("button");if(!b||e.detail){const l=e.target.closest(".ligne");if(!l)return;let m=32;b=null;l.querySelectorAll("button:not(.bout)").forEach(c=>{const k=c.getBoundingClientRect(),d=Math.abs(e.clientX-(k.left+k.width/2));if(d<m){m=d;b=c}})}if(b)bascule(b)};
   peut("ok",()=>{const f=bs.filter((b,i)=>b.classList.contains("on")!==bon[i]);if(!rate){S.mots.kn++;noterMots(!f.length)}
     if(!f.length){if(!rate)S.mots.kok++;q.querySelector(".cons").textContent=p.texte;gagne(!rate)}
     else{rate=true;sons.non();bulle(al(PRESQUE));f.forEach(b=>b.classList.add("faux"));const h=$("#ai");h.hidden=false;h.innerHTML=`${syll(p)?syll(p)+"<br>":""}Change les endroits en rouge.`}});

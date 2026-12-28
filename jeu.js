@@ -11,7 +11,7 @@ try{J=JSON.parse(localStorage.getItem(CLE))||{}}catch(e){}
 const net={db:null,pret:false,etat:"attente",sale:{},occupe:false,t:0};
 function valide(d){return!!d&&d.v>=1&&typeof d.id==="string"&&/^j[a-z0-9]+$/.test(d.id)&&typeof d.nom==="string"&&typeof d.rev==="number"}
 function neuf(nom){return{v:1,id:"j"+Date.now().toString(36)+ent(100,999),nom,rev:0,exp:0,or:0,gem:{},os:{},drag:{nom:"",peau:"emeraude",acc:[]},ach:["emeraude"],cof:0,sansOs:0,
- jours:{},fl:{n:0,best:0,der:"",bou:2},f:{},pas:{l:0,run:0,rate:0,n:0,ok:0,p:{}},rap:{l:0,run:0,rate:0,n:0,ok:0,p:{}},mots:{jn:0,jok:0,kn:0,kok:0,vn:0,vok:0,vus:{}},
+ jours:{},fl:{n:0,best:0,der:"",bou:2},f:{},pas:{l:0,run:0,rate:0,n:0,ok:0,p:{}},rap:{l:0,run:0,rate:0,n:0,ok:0,p:{}},mots:{jn:0,jok:0,kn:0,kok:0,vn:0,vok:0,vus:{},der:[],apo:false},
  opt:{sou:true,mul:false,div:false,apo:"auto",son:true,lim:2.5,vrai:true},prog:{},mes:[],ecl:0,bons:[],rec:clone(RECOMPENSES)}}
 // COMPATIBILITÉ : une partie d'une ancienne version reçoit les champs qui lui manquent ; rien de ce qu'elle contient n'est effacé.
 // Règles : ne jamais renommer un champ, un calcul ("7+2") ou un objet ; seulement en ajouter dans neuf(). Sinon, convertir ici.
@@ -256,8 +256,12 @@ function qPas(){
 }
 
 /* ---------- Mots : jetons, verbe, coups de pioche ---------- */
+// Apostrophes : seulement quand les phrases simples sont maîtrisées (18 des 20 dernières justes du premier coup). Une fois ouvertes, elles le restent.
+let avecApo=false;
+const apoOuvert=()=>S.opt.apo==="oui"||S.mots.apo===true;
+function noterMots(ok){const m=S.mots;if(avecApo)return;m.der.push(ok?1:0);if(m.der.length>20)m.der.shift();if(m.der.length===20&&m.der.filter(Boolean).length>=18)m.apo=true}
 function prendrePhrase(){
-  const m=S.mots,apo=S.opt.apo==="oui"||(S.opt.apo==="auto"&&m.jok+m.kok>=12);let l=PHRASES,d=0;if(apo&&Math.random()<.4){l=PHRASES_APO;d=1000}
+  const m=S.mots,apo=apoOuvert();let l=PHRASES,d=0;avecApo=apo&&Math.random()<.4;if(avecApo){l=PHRASES_APO;d=1000}
   const n=l===PHRASES?Math.min(l.length,12+m.jn+m.kn):l.length,c=[];for(let i=0;i<n;i++)c.push(i);c.sort((x,y)=>(m.vus[d+x]||0)-(m.vus[d+y]||0)||Math.random()-.5);
   const i=c[ent(0,Math.min(4,c.length-1))];m.vus[d+i]=(m.vus[d+i]||0)+1;return lirePhrase(l[i])}
 const syll=p=>{const x=p.mots.filter(m=>m.s.length>1)[0];return(p.mots.some(m=>m.colle)?`« ${esc(p.mots.filter(m=>m.colle)[0].t)} » est un petit mot tout seul : il a son jeton. `:"")+(x?`« ${esc(x.s.join(" · "))} » : ${x.s.length} syllabes, mais <b>un seul mot</b>.`:"")};
@@ -269,7 +273,7 @@ function qJetons(){
   const lire=async()=>{const ok=await dis(p.texte);if(ok||t!==tour||!$("#js"))return;const h=$("#ai");h.hidden=false;h.innerHTML=`Je n'arrive pas à parler. Tape sur « Écouter ».<br><button class="btn" id="pas" style="margin-top:8px">Faire un autre exercice</button>`;peut("pas",qCoupe)};
   peut("ec",()=>{$("#ai").hidden=true;lire()});lire();
   peut("plus",()=>{if(n<12){n++;sons.tic();js()}});
-  peut("ok",()=>{if(!n)return;if(!rate)S.mots.jn++;
+  peut("ok",()=>{if(!n)return;if(!rate){S.mots.jn++;noterMots(n===N)}
     if(n===N){if(!rate)S.mots.jok++;sons.fete();verbe(p,!rate,`${N} mots, ${N} jetons !`,true)}
     else if(!rate){rate=true;sons.non();bulle("Presque ! Écoute encore.");const h=$("#ai");h.hidden=false;h.textContent="Dis la phrase dans ta tête, un doigt par mot. Un mot long, c'est un seul jeton.";lire()}
     else{sons.non();bulle(al(PRESQUE));guide(p)}});
@@ -294,7 +298,7 @@ function qCoupe(){
   const bascule=b=>{b.classList.toggle("on");b.classList.remove("faux");sons.tic();serre()};
   // L'espace est étroit : un toucher à côté choisit le plus proche de la même ligne
   z.onclick=e=>{let b=e.target.closest("button");if(!b||e.detail){const l=e.target.closest(".ligne");if(!l)return;let m=32;b=null;l.querySelectorAll("button").forEach(c=>{const k=c.getBoundingClientRect(),d=Math.abs(e.clientX-(k.left+k.width/2));if(d<m){m=d;b=c}})}if(b)bascule(b)};
-  peut("ok",()=>{const f=bs.filter((b,i)=>b.classList.contains("on")!==bon[i]);if(!rate)S.mots.kn++;
+  peut("ok",()=>{const f=bs.filter((b,i)=>b.classList.contains("on")!==bon[i]);if(!rate){S.mots.kn++;noterMots(!f.length)}
     if(!f.length){if(!rate)S.mots.kok++;q.querySelector(".cons").textContent=p.texte;gagne(!rate)}
     else{rate=true;sons.non();bulle(al(PRESQUE));f.forEach(b=>b.classList.add("faux"));const h=$("#ai");h.hidden=false;h.innerHTML=`${syll(p)?syll(p)+"<br>":""}Change les endroits en rouge.`}});
 }
@@ -362,8 +366,8 @@ function parent(){
   <p>${dur.length?`<b>À revoir :</b> ${dur.map(k=>k.replace(/\D/,x=>" "+SIG[x]+" ")).join(", ")}`:"Aucun calcul difficile repéré pour l'instant."}</p>
   <h2>Table d'addition de 1 à 10</h2><div class="tab">${tab}</div><p class="note">Ligne + colonne. Gris : pas vu. Orange : en apprentissage. Vert clair : presque. Vert foncé : par cœur.</p>
   <h2>Passage de la dizaine</h2><div>${o("par","Paroi des dizaines ouverte",paroiOuverte())}</div>${paroiOuverte()?"":`<p class="note">Elle s'ouvrira toute seule quand 90 % des calculs jusqu'à 20 seront sus par cœur (${Math.round(partCoeur()*100)} % aujourd'hui).</p>`}<p ${S.pas.n?"":"hidden"}>Additions : ${nv[S.pas.l]} (${pc(S.pas.ok,S.pas.n)} du premier coup). ${S.rap.n?`Soustractions : ${nv[S.rap.l]} (${pc(S.rap.ok,S.rap.n)}).`:"Les soustractions s'ouvrent quand les additions sont sues de tête."}</p>
-  <h2>Mots</h2><p>Bon nombre de jetons : ${pc(m.jok,m.jn)}. Mots séparés : ${pc(m.kok,m.kn)}. Verbe trouvé : ${pc(m.vok,m.vn)}. (Du premier coup.)</p>
-  <h2>Contenu</h2><div>${o("sou","Soustractions",S.opt.sou)}${o("mul","Multiplications jusqu'à 20",S.opt.mul)}${o("div","Divisions jusqu'à 20",S.opt.div)}${o("apo","Phrases avec apostrophe dès maintenant (sinon après 12 réussites)",S.opt.apo==="oui")}${o("modes","Boutons séparés Calculs, Paroi et Mots sur l'accueil",S.opt.modes===true)}${o("clav","Taper la réponse au clavier au lieu des 6 choix",S.opt.clav===true)}${o("anim","Animations avec les tas de pièces",S.opt.anim!==false)}${o("son","Sons",S.opt.son)}</div>
+  <h2>Mots</h2><p>Bon nombre de jetons : ${pc(m.jok,m.jn)}. Mots séparés : ${pc(m.kok,m.kn)}. Verbe trouvé : ${pc(m.vok,m.vn)}. (Du premier coup.)</p><p class="note">Apostrophes : ${apoOuvert()?"ouvertes":`elles viendront quand 18 des 20 dernières phrases simples seront justes du premier coup (${m.der.filter(Boolean).length} sur ${m.der.length} pour l'instant)`}.</p>
+  <h2>Contenu</h2><div>${o("sou","Soustractions",S.opt.sou)}${o("mul","Multiplications jusqu'à 20",S.opt.mul)}${o("div","Divisions jusqu'à 20",S.opt.div)}${o("apo","Phrases avec apostrophe dès maintenant",S.opt.apo==="oui")}${o("modes","Boutons séparés Calculs, Paroi et Mots sur l'accueil",S.opt.modes===true)}${o("clav","Taper la réponse au clavier au lieu des 6 choix",S.opt.clav===true)}${o("anim","Animations avec les tas de pièces",S.opt.anim!==false)}${o("son","Sons",S.opt.son)}</div>
   <h2>Bons pour la vraie vie</h2><div>${o("vrai","Proposer des bons à "+esc(S.nom),S.opt.vrai)}</div>${S.opt.vrai?`${S.bons.map((b,i)=>b.ok?"":`<div class="opt"><span style="flex:1"><b>${esc(b.t)}</b>, choisi le ${esc(b.d.split("-").reverse().join("/"))}</span><button class="btn" data-d="${i}">C'est fait</button></div>`).join("")}<p class="note">Une expédition finie donne 1 éclat (${S.ecl} en réserve). Changez les idées et leur prix en éclats. Une idée vidée disparaît.</p>${S.rec.concat([["",30]]).map((x,i)=>`<div style="display:flex;gap:8px"><input class="champ" style="flex:1" maxlength="40" data-rn="${i}" value="${esc(x[0])}" aria-label="Récompense ${i+1}" placeholder="Autre idée"><input class="champ" style="width:84px" type="number" min="1" max="999" data-rp="${i}" value="${+x[1]}" aria-label="Prix en éclats"></div>`).join("")}`:""}
   <h2>Sauvegarde</h2><p>${net.etat==="ok"?"Sauvegarde en ligne active. "+(window.FAMILLE?"Les parties sont partagées entre les téléphones reliés.":"Ouvrez ce même jeu avec le même compte sur un autre téléphone : les joueurs y seront."):window.FAMILLE?"Les progrès sont gardés sur ce téléphone seulement. Entrez un code secret, en haut de cette page, pour les partager.":"Sauvegarde en ligne indisponible ici : les progrès sont gardés sur ce téléphone. Le code ci-dessous permet de les déplacer."}</p>
   <div class="deux"><button class="btn" id="cop">Copier le code</button><button class="btn" id="imp">Coller un code</button></div><div id="zc"></div>

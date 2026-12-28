@@ -1,0 +1,315 @@
+{
+const A=document.getElementById("app"),$=s=>A.querySelector(s),$$=s=>[].slice.call(A.querySelectorAll(s));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";"),al=t=>t[Math.floor(Math.random()*t.length)],ent=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const jour=(d=new Date())=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const ecart=(a,b)=>Math.round((Date.UTC(...b.split("-").map((x,i)=>i==1?x-1:+x))-Date.UTC(...a.split("-").map((x,i)=>i==1?x-1:+x)))/864e5);
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* ---------- Sauvegarde : téléphone + base en ligne ---------- */
+const CLE="mine-dragon-joueurs";let J={},S=null,ses=null,ecran="",tour=0;
+try{J=JSON.parse(localStorage.getItem(CLE))||{}}catch(e){}
+const net={db:null,pret:false,etat:"attente",sale:{},occupe:false,t:0};
+function valide(d){return!!d&&d.v>=1&&typeof d.id==="string"&&/^j[a-z0-9]+$/.test(d.id)&&typeof d.nom==="string"&&typeof d.rev==="number"}
+function neuf(nom){return{v:1,id:"j"+Date.now().toString(36)+ent(100,999),nom,rev:0,exp:0,or:0,gem:{},os:{},drag:{nom:"",peau:"emeraude",acc:[]},ach:["emeraude"],cof:0,sansOs:0,
+ jours:{},fl:{n:0,best:0,der:"",bou:2},f:{},pas:{l:0,run:0,rate:0,n:0,ok:0,p:{}},rap:{l:0,run:0,rate:0,n:0,ok:0,p:{}},mots:{jn:0,jok:0,kn:0,kok:0,vn:0,vok:0,vus:{}},
+ opt:{sou:true,mul:false,div:false,apo:"auto",son:true,lim:2.5,vrai:true},ecl:0,bons:[],rec:clone(RECOMPENSES)}}
+// COMPATIBILITÉ : une partie d'une ancienne version reçoit les champs qui lui manquent ; rien de ce qu'elle contient n'est effacé.
+// Règles : ne jamais renommer un champ, un calcul ("7+2") ou un objet ; seulement en ajouter dans neuf(). Sinon, convertir ici.
+const objet=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
+const complete=(d,b)=>{Object.keys(b).forEach(k=>{if(d[k]===undefined||d[k]===null||objet(b[k])!==objet(d[k]))d[k]=clone(b[k]);else if(objet(b[k]))complete(d[k],b[k])});return d};
+const migre=d=>complete(clone(d),neuf(d.nom));
+Object.keys(J).forEach(i=>{if(valide(J[i]))J[i]=migre(J[i]);else delete J[i]});
+const local=()=>{try{localStorage.setItem(CLE,JSON.stringify(J))}catch(e){}};
+function sauve(){S.rev++;S.up=Date.now();J[S.id]=S;local();net.sale[S.id]=1;clearTimeout(net.t);net.t=setTimeout(pousse,2000)}
+async function pousse(){
+  if(!net.pret||net.occupe)return;const id=Object.keys(net.sale)[0];if(!id)return;
+  net.occupe=true;delete net.sale[id];let ok=true;
+  try{await net.db.doc("joueurs/"+id).set(clone(J[id]));net.etat="ok";copie(id)}catch(e){ok=false;net.sale[id]=1;net.etat="erreur"}
+  net.occupe=false;if(Object.keys(net.sale).length)net.t=setTimeout(pousse,ok?500:15000);
+}
+// une copie de secours en ligne par jour de la semaine
+const copies={};function copie(id){const j=jour();if(copies[id]===j||net.db.sansCopies)return;copies[id]=j;net.db.doc((net.db.copies||"joueurs/"+id+"/copies/")+(net.db.copies?id+"-":"")+new Date().getDay()).set(clone(J[id])).catch(()=>{delete copies[id]})}
+addEventListener("pagehide",pousse);document.addEventListener("visibilitychange",()=>{if(document.hidden)pousse()});
+function recu(snap){
+  let change=false;
+  snap.docs.forEach(x=>{const d=x.data();if(!valide(d))return;const l=J[d.id];
+    if(!l||d.rev>l.rev){if(ses&&S&&S.id===d.id)return;J[d.id]=migre(d);if(S&&S.id===d.id)S=J[d.id];change=true}});
+  if(!snap.metadata.fromCache){const r={};snap.docs.forEach(x=>r[x.id]=(x.data()||{}).rev||0);
+    if(!net.pret){net.pret=true;net.etat="ok";Object.keys(J).forEach(i=>{if(!(i in r)||J[i].rev>r[i])net.sale[i]=1});pousse()}
+    change=change||ecran==="joueurs"}
+  if(change){local();if(ecran==="joueurs"&&!$("#nom"))joueurs();else if(ecran==="joueurs"&&Object.keys(J).length&&!$("#nom").value)joueurs();else if(ecran==="maison")maison()}
+}
+const cap=n=>window.claude&&window.claude.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+let voix=null;cap("tts").then(v=>{voix=v});
+setTimeout(()=>{if(net.etat==="attente"){net.etat="local";if(ecran==="joueurs")joueurs()}},10000);
+cap("db").then(db=>{if(!db){net.etat="local";if(ecran==="joueurs")joueurs();return}net.db=db;
+  db.collection("joueurs").onSnapshot(recu,()=>{net.pret=false;net.etat="erreur";if(ecran==="joueurs")joueurs()})});
+
+/* ---------- Son et voix ---------- */
+let ac;function bip(notes,type){if(S&&!S.opt.son)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==="suspended")ac.resume();
+  notes.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.09;o.type=type||"triangle";o.frequency.value=f;g.gain.setValueAtTime(.14,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.22)})}catch(e){}}
+const sons={ok:()=>bip([150,520,780],"triangle"),non:()=>bip([300,260]),tic:()=>bip([440]),fete:()=>bip([523,659,784,1047,1319])};
+const voixNav=()=>{try{return speechSynthesis.getVoices().filter(v=>/^fr/i.test(v.lang))[0]}catch(e){return null}};
+const parle=()=>!!(typeof VOIX!=="undefined"||voix||window.speechSynthesis);
+let lecteur=null;
+async function dis(t){
+  if(typeof VOIX!=="undefined"&&VOIX[t]){lecteur=lecteur||new Audio();try{lecteur.pause();lecteur.src=VOIX[t];await lecteur.play();return true}catch(e){if(e&&e.name==="AbortError")return true}}
+  if(voix)try{await voix.speak(t,{language:"fr",rate:.85});return true}catch(e){if(e&&/viewer_stopped|replaced|cancel/i.test(e.code||""))return true}
+  if(!window.speechSynthesis)return false;
+  return new Promise(ok=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t),v=voixNav();if(v)u.voice=v;u.lang=v?v.lang.replace("_","-"):"fr-FR";u.rate=.8;
+    const g=setTimeout(()=>ok(false),4000);u.onstart=()=>{clearTimeout(g);ok(true)};u.onerror=e=>{clearTimeout(g);ok(e.error==="interrupted"||e.error==="canceled")};speechSynthesis.speak(u)}catch(e){ok(false)}})}
+
+/* ---------- Calculs : répétition espacée ---------- */
+// Façon Anki. S.f[calcul] = [vus, justes, prochaine révision, intervalle en jours, facilité, dernière note, ms]
+// note 0 = faux (revient tout de suite), 1 = juste mais réfléchi (revient vite), 2 = par cœur (revient de moins en moins).
+const MIN=6e4,JOURMS=864e5;
+const lire=k=>{const m=k.match(/(\d+)(\D)(\d+)/);return{a:+m[1],o:m[2],b:+m[3]}};
+const rep=k=>{const{a,o,b}=lire(k);return o==="+"?a+b:o==="-"?a-b:o==="x"?a*b:a/b};
+const SIG={"+":"+","-":"−","x":"×",":":"÷"};
+function etapes(){return ETAPES.filter(e=>(S.opt.sou||e.id.indexOf("sou"))&&(e.id!=="mul"||S.opt.mul)&&(e.id!=="div"||S.opt.div))}
+const boite=k=>{const f=S.f[k];return!f?-1:f[5]===0?0:f[5]===1?(f[3]>=1?2:1):f[3]>=1?3:2}; // 3 = su par cœur
+const solide=k=>boite(k)>=2||(S.f[k]&&S.f[k][1]>=3);
+const nbCoeur=()=>Object.keys(S.f).filter(k=>boite(k)===3).length;
+function ouvertes(){const r=[];const t=etapes();for(const e of t){r.push(e);if(e.id!=="mul"&&e.id!=="div"&&e.f.filter(solide).length<e.f.length*.6)break}
+  t.forEach(e=>{if((e.id==="mul"||e.id==="div")&&r.indexOf(e)<0)r.push(e)});return r}
+// La paroi des dizaines s'ouvre quand 90 % des calculs jusqu'à 20 sont sus par cœur (ou si le parent l'ouvre), puis reste ouverte.
+const partCoeur=()=>{const l=[].concat(...etapes().filter(e=>e.id!=="mul"&&e.id!=="div").map(e=>e.f));return l.filter(k=>boite(k)===3).length/l.length};
+const paroiOuverte=()=>S.opt.par===true||partCoeur()>=.9;
+let recents=[];
+function choisir(facile){
+  const o=ouvertes(),t=[].concat(...o.map(e=>e.f)).filter(k=>recents.indexOf(k)<0),n=Date.now();
+  const app=t.filter(k=>boite(k)>=0&&boite(k)<2),su=t.filter(k=>boite(k)>=2),du=su.filter(k=>S.f[k][2]<n).sort((x,y)=>S.f[x][2]-S.f[y][2]).slice(0,6),nv=t.filter(k=>boite(k)<0);
+  let k;
+  if(facile)k=su.length?al(su):nv.length?nv.sort((x,y)=>rep(x)-rep(y))[ent(0,Math.min(3,nv.length-1))]:al(t);
+  else{const pr=app.filter(k=>S.f[k][2]<n),r=Math.random();
+    if(pr.length&&r<.5)k=al(pr);else if(du.length&&r<.75)k=al(du);
+    else if(nv.length&&app.length<4){const e=al(o.filter(e=>e.f.some(k=>nv.indexOf(k)>=0)));const c=e.f.filter(k=>nv.indexOf(k)>=0);k=c[ent(0,Math.min(5,c.length-1))]}
+    else k=al(su.length?su:pr.length?pr:t)}
+  recents.push(k);if(recents.length>4)recents.shift();return k}
+function noter(k,ok,t1,t2){ // t1 = première touche, t2 = dernière touche
+  const L=S.opt.lim*1000,coeur=ok&&t1<=L&&t2<=L+1200,f=S.f[k],n=Date.now();
+  let [vus,js,,iv,fa]=f||[0,0,0,0,2.5];const av=boite(k);
+  if(!ok){iv=0;fa=Math.max(1.3,fa-.2)}
+  else if(coeur&&iv>=1&&f[2]>n){S.f[k]=[vus+1,js+1,f[2],iv,fa,2,Math.round(t1/100)*100];if(ses)ses.coeur++;return true}
+  else if(coeur){iv=!f?1:iv<.5?(f[5]===2?1:.007):iv<1?1:iv<2?3:Math.min(180,iv*fa);if(f)fa=Math.min(2.8,fa+.05)}
+  else{iv=iv>=1?Math.max(.5,iv*.4):.003;fa=Math.max(1.3,fa-.1)}
+  S.f[k]=[vus+1,js+(ok?1:0),n+Math.round(iv*JOURMS),Math.round(iv*1000)/1000,Math.round(fa*100)/100,ok?(coeur?2:1):0,Math.round(t1/100)*100];
+  if(coeur&&ses)ses.coeur++;if(boite(k)>av&&ok&&ses)ses.plus++;return coeur}
+
+/* ---------- Écrans ---------- */
+const peut=(n,f)=>{const e=$("#"+n);if(e)e.addEventListener("click",f)};
+function pose(nom,h){ecran=nom;tour++;A.innerHTML=h;scrollTo(0,0)}
+const fl=()=>{const f=S.fl;if(!f.der)return 0;const m=ecart(f.der,jour())-1;return m>f.bou?Math.max(1,Math.floor(f.n/2)):f.n};
+const auj=()=>S.jours[jour()]||(S.jours[jour()]={s:0,q:0,ok:0,e:0});
+const drag=(st)=>dragon(st===undefined?stade(S.exp):st,S.drag.peau,S.drag.acc);
+
+function joueurs(creer){
+  const l=Object.keys(J).map(i=>J[i]).sort((a,b)=>(b.up||0)-(a.up||0)),att=net.etat==="attente"&&!l.length;
+  pose("joueurs",`<div class="scene respire">${decor}<div class="drag" style="width:170px;height:160px">${dragon(l.length?2:0,"emeraude",l.length?["casque"]:[])}</div></div><div class="corps"><h1>La mine du dragon</h1>
+  ${att?`<p>Je cherche les joueurs déjà enregistrés…</p>`:l.length&&!creer?`<p>Qui part creuser ?</p>${l.map(p=>`<button class="gros" data-j="${esc(p.id)}">${esc(p.nom)}</button>`).join("")}<button class="btn" id="aj">Ajouter un joueur</button>`
+  :`<label for="nom">Ton prénom</label><input class="champ" id="nom" maxlength="14" autocomplete="off"><button class="gros" id="go">C'est parti !</button>${l.length?`<button class="btn" id="ret">Retour</button>`:`<button class="btn" id="imp">J'ai un code de transfert</button>`}`}</div>`);
+  $$("[data-j]").forEach(b=>b.onclick=()=>{S=J[b.dataset.j];sons.tic();maison()});
+  peut("aj",()=>joueurs(true));peut("ret",()=>joueurs());peut("imp",importer);
+  peut("go",()=>{const n=$("#nom").value.trim();if(!n){$("#nom").focus();return}S=neuf(n);sauve();maison()});
+}
+function maison(){
+  const dn=auj().e,e=dn?(dn-1)%3+1:0,st=stade(S.exp),gr=[150,190,220,245,260][st],tr=S.opt.modes===true;
+  pose("maison",`<div class="scene respire grande">${decor}<div class="hud"><div class="pil flam" aria-label="Flamme : ${fl()} jours">${flamme}${fl()}</div><button class="pil qui" id="chg">${esc(S.nom)}</button><button class="pil fin" id="par" aria-label="Espace adulte, garder le doigt appuyé">${roue}</button></div>
+  <div class="drag" style="width:min(${gr}px,72vw);height:min(${gr*.9}px,40vh)">${drag()}</div></div>
+  <div class="corps simple"><button class="gros jouer" id="go">${pioche}Jouer</button>
+  <div class="jour" aria-label="${e} coffre sur 3 aujourd'hui">${[0,1,2].map(i=>`<i class="${i<e?"on":""}">${coffre(i<e,i===2)}</i>`).join("")}</div>
+  ${S.exp?`<div class="deux"><button class="btn tuile" id="tre">${gemme("#e0243f")}Trésors</button>${S.opt.vrai?`<button class="btn tuile" id="vra">${cadeau}Cadeaux</button>`:""}</div>`:""}
+  ${tr&&S.exp?`<div class="trois"><button class="btn" data-m="c">Calculs</button><button class="btn" data-m="p" ${paroiOuverte()?"":"disabled"}>Paroi</button><button class="btn" data-m="m">Mots</button></div>`:""}</div>`);
+  peut("go",()=>partir("x"));$$("[data-m]").forEach(b=>b.onclick=()=>partir(b.dataset.m));peut("tre",tresors);peut("vra",bons);peut("chg",()=>{S=null;joueurs()});
+  const g=$("#par");let t;const lache=()=>clearTimeout(t);
+  g.oncontextmenu=e=>e.preventDefault();g.onpointerdown=()=>{t=setTimeout(parent,900)};g.onpointerup=g.onpointerleave=lache;g.onclick=e=>{if(e.detail===0)parent();else if(ecran==="maison"&&!$("#ast")){const n=document.createElement("p");n.id="ast";n.className="note";n.textContent="Pour les adultes : garder le doigt appuyé sur la roue.";$(".corps").appendChild(n)}};
+}
+
+/* ---------- Expédition ---------- */
+const PLANS={x:"FcjcpccKpF",c:"FcccFccccF",p:"pppppp",m:"jKjKjK"};
+function partir(m){let plan=PLANS[m];if(m==="x"&&!S.exp)plan="FFjFpF";if(!paroiOuverte())plan=plan.replace(/p/g,S.exp?"c":"F");else if(!S.opt.par)S.opt.par=true;ses={m,plan:plan.split(""),i:0,or:0,gem:[],plus:0,coeur:0,prem:0,rev:[],aide:false};sons.tic();question()}
+let debut=0;
+function question(){
+  if(lecteur)lecteur.pause();
+  if(ses.i>=ses.plan.length)return fin();
+  pose("jeu",`<div class="top"><button class="x" id="x" aria-label="Arrêter">×</button><div class="chemin" aria-label="${ses.i} sur ${ses.plan.length}">${ses.plan.map((z,i)=>`<i class="${i<ses.i?"fait":i===ses.i?"ici":""}"></i>`).join("")}<b>${coffre(0)}</b></div></div>
+  <div class="fosse"><div class="drag">${drag()}</div>${S.exp||1?pioche:""}<div class="bulle" id="bulle"></div><div class="roc">${rocher(ses.i+S.exp)}</div><div class="butin" id="butin"></div></div><section class="q" id="q"></section>`);
+  peut("x",quitter);debut=Date.now();ses.aide=false;const t=ses.plan[ses.i];
+  if(t==="p")qPas();else if(t==="j")(parle()?qJetons:qCoupe)();else if(t==="K")qCoupe();else qCalc(t==="F");
+}
+function quitter(){const q=$("#q"),av=[].slice.call(q.childNodes);if($("#oui")||q.style.pointerEvents==="none")return;q.innerHTML=`<div class="calc" style="font-size:28px;white-space:normal">On remonte ?</div><button class="gros" id="non">Je continue</button><button class="btn" id="oui">Je remonte</button>`;
+  peut("non",()=>{q.innerHTML="";av.forEach(n=>q.appendChild(n))});peut("oui",()=>{ses=null;maison()})}
+const bulle=t=>{const b=$("#bulle");if(b)b.textContent=t};
+function gagne(prem,coeur,duree){ // le rocher casse toujours : juste du premier coup = un peu plus d'or
+  const d=auj();d.q++;if(prem){d.ok++;ses.prem++}d.s+=Math.min(90,Math.round((Date.now()-debut)/1000));
+  let g=prem?ent(2,4):2,gm=null;const r=Math.random();if(r<.1)gm=tireGemme();else if(r<.2)g+=8;if(coeur)g+=3;
+  S.or+=g;ses.or+=g;if(gm){S.gem[gm[0]]=(S.gem[gm[0]]||0)+1;ses.gem.push(gm[0])}
+  $("#butin").innerHTML=gm?gemme(gm[2]):coeur?coeurSvg:piece;const z=$(".chemin .ici");if(z)z.className="fait";bulle(coeur&&!gm?"Par cœur !":gm?gm[1]+" !":prem?al(BRAVO):"On l'a eue ensemble !");
+  $(".fosse").classList.add("casse");sons.ok();try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}
+  ses.i++;sauve();const n=tour,base=gm?1900:1350,suite=()=>{if(n===tour&&ses)question()};$("#q").style.pointerEvents="none";setTimeout(suite,Math.max(base,duree||0));
+  if(duree>base)setTimeout(()=>{if(n===tour&&$(".fosse"))A.addEventListener("click",suite,{once:true})},base); // toucher l'écran pour passer
+}
+function tireGemme(rare){const l=rare?GEMMES.slice(3):GEMMES;let r=Math.random()*l.reduce((s,g)=>s+g[3],0);for(const g of l){r-=g[3];if(r<=0)return g}return l[0]}
+
+// Pavé numérique : ok(valeur, ms avant la première touche)
+let touches=null;
+function pave(sortie,ok){let v="",t1=0,t2=0;const t0=Date.now(),maj=()=>{sortie.textContent=v||"\u00a0"};
+  const f=k=>{if(!sortie.isConnected)return;if(k==="ok"){if(v)ok(+v,t1-t0,()=>{v="";maj()},t2-t0);return}if(k==="eff")v=v.slice(0,-1);else if(v.length<3){v+=k;t2=Date.now();t1=t1||t2}maj()};
+  touches=f;const d=document.createElement("div");d.className="clav";d.innerHTML=[1,2,3,4,5,6,7,8,9,0].map(n=>`<button class="touche" data-k="${n}">${n}</button>`).join("")+`<button class="touche eff" data-k="eff">Effacer</button><button class="touche ok" data-k="ok">OK</button>`;
+  d.querySelectorAll("button").forEach(b=>b.onclick=()=>f(b.dataset.k));maj();return d}
+addEventListener("keydown",e=>{if(ecran!=="jeu"||!touches)return;if(/^\d$/.test(e.key))touches(e.key);else if(e.key==="Backspace")touches("eff");else if(e.key==="Enter"&&e.target.tagName!=="BUTTON")touches("ok")});
+function aideCalc(k){const{a,o,b}=lire(k),r=rep(k);let t="";
+  if(o==="+"){if(a<10&&a+b>10)t=`${a} + ${10-a} = 10, puis encore ${b-10+a}. Ça fait <b>${r}</b>.`;else if(a>10)t=`${a-10} + ${b} = ${a-10+b}, avec la dizaine : <b>${r}</b>.`;else t=`${a} et encore ${b}, ça fait <b>${r}</b>.`;return t}
+  if(o==="-"){if(a>10&&b<10&&a%10<b&&a<20)t=`${a} − ${a-10} = 10, puis encore − ${b-a+10}. Il reste <b>${r}</b>.`;else t=`On enlève ${b}. Il reste <b>${r}</b>.`;return t}
+  const n=o==="x"?a:b,m=o==="x"?b:r;return(o==="x"?`${a} fois ${b}, ça fait <b>${r}</b>.`:`${b} × <b>${r}</b> = ${a}, donc ${a} ÷ ${b} = <b>${r}</b>.`)}
+function qCalc(facile){
+  let k=null;const r=ses.rev.filter(x=>x.a<=ses.i)[0];if(r&&!facile){k=r.k;ses.rev.splice(ses.rev.indexOf(r),1)}
+  k=k||choisir(facile);let{a,o,b}=lire(k);if((o==="+"||o==="x")&&Math.random()<.5)[a,b]=[b,a];
+  const q=$("#q");q.innerHTML=`<div class="calc"><em id="n1">${a}</em> ${SIG[o]} <em id="n2">${b}</em> = <span id="r"></span></div><div id="ai" hidden class="aide"><p id="at"></p><div id="an"></div></div>`;let rate=false;
+  q.appendChild(pave($("#r"),(v,ms,vide,der)=>{
+    if(v===rep(k)){let c=false;if(!rate)c=noter(k,true,ms,der);let du=0;if(!rate&&S.opt.anim!==false){q.querySelector(".clav").style.display="none";const x=$("#ai");x.hidden=false;x.className="";$("#at").hidden=true;q.querySelector(".calc").style.margin="14px 0";du=animer($("#an"),a,o===":"?":":o,b,{v:c?1.6:1,sous:[$("#n1"),$("#n2")]})}
+      gagne(!rate,c,du)}
+    else{if(!rate){rate=true;noter(k,false,ms,der);if(ses.i+3<ses.plan.length)ses.rev.push({k,a:ses.i+3})}
+      sons.non();bulle(al(PRESQUE));const x=$("#ai");x.hidden=false;$("#at").innerHTML=aideCalc(k);animer($("#an"),a,o,b,{v:.8,sous:[$("#n1"),$("#n2")]});vide()}}));
+}
+
+/* ---------- Paroi : passage de la dizaine ---------- */
+function paroi(p){ // p:{a,b,d,moins,x,y,r,pos}
+  const P=p.moins?[[52,52],[160,92],[268,132]]:[[52,132],[160,92],[268,52]],D=p.d,n=[p.a,D,p.r!==null?p.r:"?"],c=P[p.pos];
+  const arc=(i,t)=>{const A=P[i],B=P[i+1],mx=(A[0]+B[0])/2,my=Math.min(A[1],B[1])-(p.moins?16:22);return`<path d="M${A[0]+20} ${A[1]-14}Q${mx} ${my-14} ${B[0]-20} ${B[1]-14}" fill="none" stroke="#33152d" stroke-width="3" stroke-dasharray="6 5"/><rect x="${mx-25}" y="${my-18}" width="50" height="26" rx="13" fill="#33152d"/><text x="${mx}" y="${my+2}" fill="#fff">${p.moins?"−":"+"}${t}</text>`};
+  return`<svg viewBox="0 0 320 170" preserveAspectRatio="xMidYMax slice"><rect x="-200" width="720" height="170" fill="#86d8d6"/>${P.map(([x,y],i)=>`<path d="M${i?x-54:-200} ${y}H${i<2?x+54:520}V170H${i?x-54:-200}Z" fill="${["#e2683c","#c9502d","#b34526"][i]}"/><path d="M${i?x-54:-200} ${y}H${i<2?x+54:520}v7H${i?x-54:-200}Z" fill="#ffc37a"/><text x="${x}" y="${y+27}" fill="#fff" style="font-size:24px">${n[i]}</text>`).join("")}${p.x!==null?arc(0,p.x):""}${p.y!==null?arc(1,p.y):""}<svg x="${c[0]-27}" y="${c[1]-47}" width="54" height="48">${drag(Math.max(1,stade(S.exp)))}</svg></svg>`}
+function qPas(){
+  const rapOk=S.opt.sou&&S.pas.l===2&&S.pas.ok>=12,moins=rapOk&&Math.random()<.4,E=moins?S.rap:S.pas;
+  const c=[];for(let u=1;u<=9;u++)for(let b=2;b<=9;b++)if(moins?b>u:u+b>10&&u>1)c.push([u,b]);
+  let t=0;const pd=c.map(x=>{const w=4-Math.min(3,E.p[x.join("+")]||0);t+=w;return w});let r=Math.random()*t,i=0;while((r-=pd[i])>0&&i<c.length-1)i++;
+  const [u,b]=c[i],cle=u+"+"+b,T=ent(E.l?1:2,8)*10,a=T+u,D=moins?T:T+10,x=moins?u:10-u,y=b-x,res=moins?a-b:a+b,s=moins?"−":"+",p={a,b,d:D,moins,x:null,y:null,r:null,pos:0};
+  const e1={t:moins?`Combien pour descendre à ${D} ?`:`Combien pour grimper à ${D} ?`,r:x,h:moins?`De ${a} à ${D}, on enlève ${x}.`:`De ${a} à ${D}, il manque ${x}.`,f(){p.x=x;p.pos=1}},
+   e2={t:`${b}, c'est ${x} et… ?`,r:y,h:`${b} = ${x} + ${y}. Il reste ${y}.`,f(){p.y=y}},e3={t:`${D} ${s} ${y} = ?`,r:res,h:`${D} ${s} ${y} = ${res}.`,f(){p.r=res;p.pos=2}},dir={t:"Et tout en haut, combien ?",r:res,direct:true,f(){p.x=x;p.y=y;p.r=res;p.pos=2}};
+  if(moins)dir.t="Et tout en bas, combien ?";
+  let et=E.l===0?[e1,e2,e3]:E.l===1?[e1,dir]:[dir],n=0,rate=false;const q=$("#q");
+  $(".fosse").style.height="0";
+  const montre=()=>{const e=et[n];touches=null;q.innerHTML=`<div class="paroi">${paroi(p)}</div><div class="calc" style="font-size:36px;margin:0">${a} ${s} ${b}</div><p class="cons">${e.t} <b id="r" style="display:inline-block;min-width:44px;border-bottom:4px solid var(--or);color:var(--vert);font-size:25px"></b></p><div id="ai" class="aide" hidden></div>`;
+    q.appendChild(pave($("#r"),(v,ms,vide)=>{
+      if(v===e.r){e.f();n++;if(n<et.length){sons.tic();montre()}else{$(".paroi").innerHTML=paroi(p);
+          E.n++;if(!rate){E.ok++;E.run++;E.rate=0;E.p[cle]=(E.p[cle]||0)+1}else{E.run=0;E.rate++;E.p[cle]=0}
+          if(E.run>=5&&E.l<2){E.l++;E.run=0;ses.plus++}else if(E.rate>=2&&E.l>0){E.l--;E.rate=0}
+          $(".fosse").style.height="";q.querySelector(".clav").remove();q.querySelector(".cons").innerHTML=`<b>${a} ${s} ${b} = ${res}</b>`;let du=0;if(S.opt.anim!==false){const z=document.createElement("div");$("#ai").hidden=true;q.appendChild(z);du=animer(z,a,moins?"-":"+",b,{v:rate?.9:1.2})}gagne(!rate,false,du)}}
+      else{rate=true;sons.non();if(e.direct){et=E.l===1?[e1,e2,e3].slice(1):[e1,e2,e3];n=0;montre();const h=$("#ai");h.hidden=false;h.textContent="On grimpe ensemble, une prise à la fois."}else{const h=$("#ai");h.hidden=false;h.textContent=e.h;vide()}}}))};
+  montre();
+}
+
+/* ---------- Mots : jetons, verbe, coups de pioche ---------- */
+function prendrePhrase(){
+  const m=S.mots,apo=S.opt.apo==="oui"||(S.opt.apo==="auto"&&m.jok+m.kok>=12);let l=PHRASES,d=0;if(apo&&Math.random()<.4){l=PHRASES_APO;d=1000}
+  const n=l===PHRASES?Math.min(l.length,12+m.jn+m.kn):l.length,c=[];for(let i=0;i<n;i++)c.push(i);c.sort((x,y)=>(m.vus[d+x]||0)-(m.vus[d+y]||0)||Math.random()-.5);
+  const i=c[ent(0,Math.min(4,c.length-1))];m.vus[d+i]=(m.vus[d+i]||0)+1;return lirePhrase(l[i])}
+const syll=p=>{const x=p.mots.filter(m=>m.s.length>1)[0];return(p.mots.some(m=>m.colle)?`« ${esc(p.mots.filter(m=>m.colle)[0].t)} » est un petit mot tout seul : il a son jeton. `:"")+(x?`« ${esc(x.s.join(" · "))} » : ${x.s.length} syllabes, mais <b>un seul mot</b>.`:"")};
+const ecoute=()=>parle()?`<button class="btn ecou" id="ec">${hp}Écouter</button>`:"";
+function qJetons(){
+  const p=prendrePhrase(),N=p.mots.length,q=$("#q"),t=tour;let n=0,rate=false;touches=null;
+  q.innerHTML=`<p class="cons">Écoute. <b>1 mot = 1 jeton</b></p><button class="btn ecou grand" id="ec">${hp}Écouter</button><div class="jets" id="js"></div><div id="ai" class="aide" hidden></div><div class="deux" style="margin-top:auto"><button class="touche" id="plus" style="font-size:21px">+ 1 jeton</button><button class="touche" id="ok" style="background:var(--vert);color:#fff;box-shadow:0 4px 0 #065a50">OK</button></div>`;
+  const js=()=>{$("#js").innerHTML=Array(n).fill(`<button aria-label="Retirer un jeton">${piece}</button>`).join("");$$("#js button").forEach(b=>b.onclick=()=>{n--;js()})};
+  const lire=async()=>{const ok=await dis(p.texte);if(ok||t!==tour||!$("#js"))return;const h=$("#ai");h.hidden=false;h.innerHTML=`Je n'arrive pas à parler. Tape sur « Écouter ».<br><button class="btn" id="pas" style="margin-top:8px">Faire un autre exercice</button>`;peut("pas",qCoupe)};
+  peut("ec",()=>{$("#ai").hidden=true;lire()});lire();
+  peut("plus",()=>{if(n<12){n++;sons.tic();js()}});
+  peut("ok",()=>{if(!n)return;if(!rate)S.mots.jn++;
+    if(n===N){if(!rate)S.mots.jok++;sons.fete();verbe(p,!rate,`${N} mots, ${N} jetons !`,true)}
+    else if(!rate){rate=true;sons.non();bulle("Presque ! Écoute encore.");const h=$("#ai");h.hidden=false;h.textContent="Dis la phrase dans ta tête, un doigt par mot. Un mot long, c'est un seul jeton.";lire()}
+    else{sons.non();bulle(al(PRESQUE));guide(p)}});
+}
+const motsHtml=(p,c,muet)=>`<div class="mots">${p.mots.map((m,i)=>`<button class="mot ${c}" data-i="${i}" ${muet?`aria-label="Jeton ${i+1}"`:""}><i>${piece}</i><span ${muet?"hidden":""}>${esc(m.t)}</span></button>`).join("")}</div>`;
+function guide(p){const q=$("#q");let n=0;q.innerHTML=`<p class="cons"><b>Touche chaque mot</b></p>${motsHtml(p,"pose")}<div class="aide">${syll(p)||"Un mot, un jeton."}</div>`;
+  $$(".mot").forEach(b=>b.onclick=()=>{if(!b.classList.contains("pose"))return;b.classList.remove("pose");sons.tic();n++;if(n===p.mots.length){const t=tour;setTimeout(()=>{if(t===tour&&ses)verbe(p,false,`${n} mots, ${n} jetons !`)},600)}})}
+function verbe(p,prem,msg,muet){const q=$("#q");let rate=false;bulle(msg);
+  q.innerHTML=`<p class="cons">Touche le <b>verbe</b></p>${ecoute()}${motsHtml(p,"",muet)}<div id="ai" class="aide" hidden></div>`;peut("ec",()=>dis(p.texte));
+  const montre=()=>$$(".mot span").forEach(x=>{x.hidden=false});
+  $$(".mot").forEach(b=>b.onclick=()=>{const m=p.mots[+b.dataset.i];if(m.v){S.mots.vn++;if(!rate)S.mots.vok++;montre();b.classList.add("verbe");b.querySelector("i").innerHTML=gemme("#e0243f");gagne(prem&&!rate)}
+    else{rate=true;sons.non();bulle(al(PRESQUE));montre();const h=$("#ai");h.hidden=false;h.innerHTML=`Aujourd'hui : « ${esc(p.texte)} »<br>Hier : « ${esc(p.hier)} »<br><b>Quel mot a changé ?</b> C'est le verbe.`;dis("Hier, "+p.hier)}})}
+function qCoupe(){
+  const p=prendrePhrase(),q=$("#q"),sy=[],bon=[];touches=null;p.mots.forEach((m,i)=>m.s.forEach((s,k)=>{sy.push(i===0&&k===0?s.toLowerCase():s);bon.push(k===m.s.length-1)}));bon.pop();
+  q.innerHTML=`<p class="cons"><b>Coupe</b> entre les mots</p>${ecoute()}<div class="syl">${sy.map((s,i)=>`<span>${esc(s)}</span>${i<bon.length?`<button data-i="${i}" aria-label="Couper après ${esc(s)}"></button>`:""}`).join("")}</div><div id="ai" class="aide" hidden></div><button class="gros" id="ok" style="margin-top:auto">OK</button>`;
+  peut("ec",()=>dis(p.texte));let rate=false;const bs=$$(".syl button");bs.forEach(b=>b.onclick=()=>{b.classList.toggle("on");b.classList.remove("faux");sons.tic()});
+  peut("ok",()=>{const f=bs.filter((b,i)=>b.classList.contains("on")!==bon[i]);if(!rate)S.mots.kn++;
+    if(!f.length){if(!rate)S.mots.kok++;q.querySelector(".cons").textContent=p.texte;gagne(!rate)}
+    else{rate=true;sons.non();bulle(al(PRESQUE));f.forEach(b=>b.classList.add("faux"));const h=$("#ai");h.hidden=false;h.innerHTML=`${syll(p)?syll(p)+"<br>":""}Change les endroits en rouge.`}});
+}
+
+/* ---------- Fin d'expédition, coffre ---------- */
+function fin(){
+  const s=ses,d=auj(),avant=stade(S.exp);d.e++;S.exp++;const f=S.fl,j=jour();let nf=false;
+  if(f.der!==j){nf=true;const m=f.der?ecart(f.der,j)-1:0;if(!f.der||m<0)f.n=Math.max(1,f.n+(f.der?0:1));else if(m<=f.bou){f.bou-=m;f.n++}else{f.n=Math.max(1,Math.floor(f.n/2)+1)}f.der=j;f.best=Math.max(f.best,f.n);if(f.n%5===0)f.bou=Math.min(2,f.bou+1)}
+  const gros=d.e%3===0;S.cof++;S.ecl++;let g;
+  const donneGemme=()=>{const x=tireGemme(gros);S.gem[x[0]]=(S.gem[x[0]]||0)+1;return{h:gemme(x[2]),t:x[1]}};
+  const donneOs=()=>{const c=DINOS.filter(x=>(S.os[x[0]]||[]).filter(Boolean).length<5).slice(0,2);if(!c.length)return donneGemme();const x=al(c),l=S.os[x[0]]=S.os[x[0]]||[0,0,0,0,0],v=l.map((z,i)=>z?-1:i).filter(i=>i>=0);l[al(v)]=1;S.sansOs=0;return{h:dino(x[0],l),t:x[1]+(l.every(Boolean)?" complet !":""),dino:1}};
+  const donneTenue=()=>{const c=BOUTIQUE.filter(b=>S.ach.indexOf(b[0])<0).slice(0,3);if(!c.length)return donneGemme();const b=al(c);S.ach.push(b[0]);if(b[3]==="peau")S.drag.peau=b[0];else S.drag.acc.push(b[0]);return{h:dragon(Math.max(1,stade(S.exp)),S.drag.peau,S.drag.acc),t:b[1],dino:1}};
+  if(gros)g=donneTenue();else if(S.sansOs>=2||Math.random()<.5)g=donneOs();else{S.sansOs++;g=donneGemme()}
+  const cles=Object.keys(S.jours).sort();while(cles.length>90)delete S.jours[cles.shift()];
+  ses=null;sauve();sons.fete();let n=0;
+  pose("fin",`<div class="corps fete"><button class="cof" id="cof" aria-label="Ouvrir le coffre">${coffre(0,gros)}</button><h1 id="ct">Tape !</h1></div>`);
+  peut("cof",()=>{n++;bip([200+n*120,300+n*120]);if(n<3){$("#cof").style.transform=`scale(${1+n*.12})`;return}if(n>3)return;sons.fete();
+    const ev=stade(S.exp)>avant;
+    $(".corps").innerHTML=`<div class="cado ${g.dino?"large":""}">${g.h}</div><h1>${esc(g.t)}</h1><div class="petits">${S.opt.vrai?`<div>${gemme("#bff0ff")}+1</div>`:""}${nf?`<div>${flamme}${f.n}</div>`:""}</div><button class="gros jouer" id="enc">${ev?"Oh !":pioche+"Encore !"}</button>${ev?"":`<button class="btn rond" id="m" aria-label="Retour à l'accueil">${maisonSvg}</button>`}`;
+    peut("enc",()=>ev?evolue(avant):partir(s.m));peut("m",maison)});
+}
+function evolue(av){
+  const st=stade(S.exp);sons.fete();
+  pose("evo",`<div class="scene respire" style="height:46vh">${decor}<div class="drag" style="width:220px;height:200px">${drag(st)}</div></div><div class="corps"><h1>${av===0?"L'œuf a éclos !":["","","Il a grandi : ses ailes poussent !","C'est un grand dragon !","Dragon légendaire !"][st]}</h1>${av===0?`<label for="nd">Comment s'appelle-t-il ?</label><div class="deux">${["Braise","Pépite","Griffe","Quartz"].map(n=>`<button class="btn" data-n="${n}">${n}</button>`).join("")}</div><input class="champ" id="nd" maxlength="14" placeholder="Ou un autre nom" autocomplete="off"><button class="gros" id="ok">C'est son nom</button>`:`<button class="gros" id="ok">Génial !</button>`}</div>`);
+  $$("[data-n]").forEach(b=>b.onclick=()=>{$("#nd").value=b.dataset.n;sons.tic()});
+  peut("ok",()=>{if(av===0){S.drag.nom=$("#nd").value.trim()||"Braise";sauve()}maison()});
+}
+const tete=t=>`<div class="top"><button class="btn rond" id="x" aria-label="Retour à l'accueil">${maisonSvg}</button><h1 style="font-size:29px;flex:1">${t}</h1></div>`;
+function tresors(){
+  const hab=[["emeraude","Écailles émeraude",0,"peau"]].concat(BOUTIQUE).filter(b=>S.ach.indexOf(b[0])>=0),met=b=>b[3]==="peau"?S.drag.peau===b[0]:S.drag.acc.indexOf(b[0])>=0;
+  pose("tresors",tete("Trésors")+`<div class="corps"><div class="respire" style="height:150px;width:170px;margin:auto">${drag(Math.max(1,stade(S.exp)))}</div>
+  ${hab.length>1?`<div class="gem4">${hab.map(b=>`<button class="btn hab ${met(b)?"mis":""}" data-b="${b[0]}" aria-label="${b[1]}" aria-pressed="${met(b)}">${dragon(1,b[3]==="peau"?b[0]:"emeraude",b[3]==="acc"?[b[0]]:[])}</button>`).join("")}</div>`:""}
+  <div class="gem4">${GEMMES.map(g=>`<div class="g1" aria-label="${g[1]} : ${S.gem[g[0]]||0}">${gemme(g[2],!S.gem[g[0]])}${S.gem[g[0]]>1?`<b>${S.gem[g[0]]}</b>`:""}</div>`).join("")}</div>
+  <div class="deux">${DINOS.map(d=>`<div class="carte" aria-label="${d[1]}">${dino(d[0],S.os[d[0]]||[0,0,0,0,0])}</div>`).join("")}</div></div>`);
+  peut("x",maison);$$("[data-b]").forEach(e=>e.onclick=()=>{const b=hab.filter(x=>x[0]===e.dataset.b)[0];
+    if(b[3]==="peau")S.drag.peau=b[0];else{const i=S.drag.acc.indexOf(b[0]);i<0?S.drag.acc.push(b[0]):S.drag.acc.splice(i,1)}
+    sons.tic();const y=scrollY;sauve();tresors();scrollTo(0,y)});
+}
+
+/* ---------- Bons pour la vraie vie ---------- */
+function bons(){
+  const at=S.bons.filter(b=>!b.ok);
+  pose("bons",tete("Cadeaux")+`<div class="corps">${at.map(b=>`<div class="bon">${imageCadeau(b.t)}<b>${esc(b.t)}</b></div>`).join("")}
+  ${S.rec.map((x,i)=>`<div class="carte recomp">${imageCadeau(x[0])}<div><b>${esc(x[0])}</b>${S.ecl>=x[1]?`<button class="gros" data-r="${i}">Je le veux !</button>`:`<div class="diams ${x[1]>30?"mini":""}" aria-label="${S.ecl} sur ${+x[1]}">${Array.from({length:Math.min(100,x[1])},(_,k)=>`<i class="${k<S.ecl?"on":""}"></i>`).join("")}</div>`}</div></div>`).join("")}</div>`);
+  peut("x",maison);$$("[data-r]").forEach(b=>b.onclick=()=>{if(!b.dataset.sur){b.dataset.sur=1;b.textContent="Sûr ?";return}const x=S.rec[+b.dataset.r];if(S.ecl<x[1])return;S.ecl-=x[1];S.bons.push({t:x[0],d:jour()});S.bons=S.bons.slice(-40);sauve();sons.fete();bons()});
+}
+
+/* ---------- Espace parent ---------- */
+function parent(){
+  const js=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const x=S.jours[jour(d)];js.push([["D","L","M","M","J","V","S"][d.getDay()],x?Math.ceil(x.s/60):0])}
+  const mx=Math.max(10,...js.map(x=>x[1])),pc=(a,b)=>b?Math.round(a/b*100)+" %":"pas encore vu",dur=Object.keys(S.f).filter(k=>boite(k)<3&&S.f[k][0]>S.f[k][1]).sort((a,b)=>S.f[a][1]/S.f[a][0]-S.f[b][1]/S.f[b][0]).slice(0,8),nv=["avec toutes les étapes","avec une étape d'aide","de tête"],m=S.mots;
+  let tab="";for(let a=1;a<=10;a++)for(let b=1;b<=10;b++){const x=boite(Math.max(a,b)+"+"+Math.min(a,b));tab+=`<span class="${x>=3?"n3":x>=2?"n2":x>=0?"n1":""}">${a+b}</span>`}
+  const o=(id,t,v)=>`<label class="opt"><input type="checkbox" data-o="${id}" ${v?"checked":""}>${t}</label>`;
+  pose("parent",`<div class="par corps"><div class="top" style="padding:0"><button class="x" id="x" aria-label="Retour">‹</button><h1 style="font-size:27px">Progrès de ${esc(S.nom)}</h1></div>
+  <h2>Minutes de jeu, 7 derniers jours</h2><div class="sem">${js.map(x=>`<div>${x[1]||""}<i style="height:${x[1]/mx*68}px"></i>${x[0]}</div>`).join("")}</div>
+  <p>${S.exp} parties finies. Record de flamme : ${S.fl.best} jour${S.fl.best>1?"s":""}. Protections : ${S.fl.bou} (un jour manqué n'éteint pas la flamme).${net.etat==="ok"?"":" Progrès gardés sur ce téléphone seulement."}</p><h2>Calculs sus par cœur</h2><p class="note">Par cœur : première touche en moins de ${String(S.opt.lim).replace(".",",")} s. Le calcul revient alors après 1 jour, 3 jours, une semaine, etc. Juste mais plus lent : il revient vite. Faux : il revient tout de suite.</p><label class="opt">Limite « par cœur » <select id="lim" class="champ" style="width:auto">${[2,2.5,3,4].map(x=>`<option value="${x}" ${x===S.opt.lim?"selected":""}>${String(x).replace(".",",")} s</option>`).join("")}</select></label>${etapes().map(e=>{const n=e.f.filter(k=>boite(k)>=3).length;return`<div><div class="lig"><span>${e.nom}</span><span>${n} / ${e.f.length}</span></div><div class="barre"><b style="width:${n/e.f.length*100}%"></b></div></div>`}).join("")}
+  <p>${dur.length?`<b>À revoir :</b> ${dur.map(k=>k.replace(/\D/,x=>" "+SIG[x]+" ")).join(", ")}`:"Aucun calcul difficile repéré pour l'instant."}</p>
+  <h2>Table d'addition de 1 à 10</h2><div class="tab">${tab}</div><p class="note">Ligne + colonne. Gris : pas vu. Orange : en apprentissage. Vert clair : presque. Vert foncé : par cœur.</p>
+  <h2>Passage de la dizaine</h2><div>${o("par","Paroi des dizaines ouverte",paroiOuverte())}</div>${paroiOuverte()?"":`<p class="note">Elle s'ouvrira toute seule quand 90 % des calculs jusqu'à 20 seront sus par cœur (${Math.round(partCoeur()*100)} % aujourd'hui).</p>`}<p ${S.pas.n?"":"hidden"}>Additions : ${nv[S.pas.l]} (${pc(S.pas.ok,S.pas.n)} du premier coup). ${S.rap.n?`Soustractions : ${nv[S.rap.l]} (${pc(S.rap.ok,S.rap.n)}).`:"Les soustractions s'ouvrent quand les additions sont sues de tête."}</p>
+  <h2>Mots</h2><p>Bon nombre de jetons : ${pc(m.jok,m.jn)}. Mots séparés : ${pc(m.kok,m.kn)}. Verbe trouvé : ${pc(m.vok,m.vn)}. (Du premier coup.)</p>
+  <h2>Contenu</h2><div>${o("sou","Soustractions",S.opt.sou)}${o("mul","Multiplications jusqu'à 20",S.opt.mul)}${o("div","Divisions jusqu'à 20",S.opt.div)}${o("apo","Phrases avec apostrophe dès maintenant (sinon après 12 réussites)",S.opt.apo==="oui")}${o("modes","Boutons séparés Calculs, Paroi et Mots sur l'accueil",S.opt.modes===true)}${o("anim","Animations avec les tas de pièces",S.opt.anim!==false)}${o("son","Sons",S.opt.son)}</div>
+  <h2>Bons pour la vraie vie</h2><div>${o("vrai","Proposer des bons à "+esc(S.nom),S.opt.vrai)}</div>${S.opt.vrai?`${S.bons.map((b,i)=>b.ok?"":`<div class="opt"><span style="flex:1"><b>${esc(b.t)}</b>, choisi le ${esc(b.d.split("-").reverse().join("/"))}</span><button class="btn" data-d="${i}">C'est fait</button></div>`).join("")}<p class="note">Une expédition finie donne 1 éclat (${S.ecl} en réserve). Changez les idées et leur prix en éclats. Une idée vidée disparaît.</p>${S.rec.concat([["",30]]).map((x,i)=>`<div style="display:flex;gap:8px"><input class="champ" style="flex:1" maxlength="40" data-rn="${i}" value="${esc(x[0])}" aria-label="Récompense ${i+1}" placeholder="Autre idée"><input class="champ" style="width:84px" type="number" min="1" max="999" data-rp="${i}" value="${+x[1]}" aria-label="Prix en éclats"></div>`).join("")}`:""}
+  <h2>Sauvegarde</h2><p>${net.etat==="ok"?"Sauvegarde en ligne active. Ouvrez ce même jeu avec le même compte sur un autre téléphone : les joueurs y seront.":"Sauvegarde en ligne indisponible ici : les progrès sont gardés sur ce téléphone. Le code ci-dessous permet de les déplacer."}</p>
+  ${window.FAMILLE?`<button class="btn" id="fam" style="width:100%">${FAMILLE.code()?"Copier le lien famille":"Partager entre plusieurs téléphones"}</button><p class="note" id="fm">${FAMILLE.code()?"Ouvrez ce lien une fois sur chaque téléphone. Il donne accès aux parties : gardez-le en famille.":"Crée un lien secret à ouvrir une fois sur chaque téléphone."}</p>`:""}
+  <div class="deux"><button class="btn" id="cop">Copier le code</button><button class="btn" id="imp">Coller un code</button></div><div id="zc"></div>
+  <label for="nn">Prénom du joueur</label><input class="champ" id="nn" maxlength="14" value="${esc(S.nom)}"></div>`);
+  peut("x",maison);peut("imp",importer);$("#lim").onchange=e=>{S.opt.lim=+e.target.value;sauve();parent()};$("#nn").onchange=e=>{const v=e.target.value.trim();if(v){S.nom=v;sauve()}};
+  $$("[data-o]").forEach(c=>c.onchange=()=>{const k=c.dataset.o;S.opt[k]=k==="apo"?(c.checked?"oui":"auto"):c.checked;sauve();const y=scrollY;parent();scrollTo(0,y)});
+  $$("[data-d]").forEach(b=>b.onclick=()=>{S.bons[+b.dataset.d].ok=1;sauve();const y=scrollY;parent();scrollTo(0,y)});
+  $$("[data-rn],[data-rp]").forEach(e=>e.onchange=()=>{const l=$$("[data-rn]").map((n,i)=>[n.value.trim(),Math.max(1,Math.min(999,Math.round(+$$("[data-rp]")[i].value)||30))]).filter(x=>x[0]),plus=l.length!==S.rec.length;S.rec=l;sauve();if(plus){const y=scrollY;parent();scrollTo(0,y)}});
+  peut("fam",()=>{const neuve=!FAMILLE.code(),l=FAMILLE.lien();$("#fm").innerHTML=`<textarea class="champ" id="fl" rows="3" readonly></textarea><span id="fs">Copiez ce lien et envoyez-le aux autres téléphones.</span>${neuve?`<button class="btn" id="fr" style="width:100%;margin-top:8px">Activer sur ce téléphone</button>`:""}`;$("#fl").value=l;$("#fl").select();peut("fr",()=>location.reload());try{navigator.clipboard.writeText(l).then(()=>{$("#fs").textContent="Lien copié. Envoyez-le aux autres téléphones."},()=>{})}catch(e){}});
+  peut("cop",()=>{const c="MINE1:"+btoa(unescape(encodeURIComponent(JSON.stringify(S))));$("#zc").innerHTML=`<p id="zm" class="note">Copiez tout ce texte et envoyez-le à l'autre téléphone.</p><textarea class="champ" id="zt" rows="3" readonly></textarea>`;$("#zt").value=c;$("#zt").select();try{navigator.clipboard.writeText(c).then(()=>{$("#zm").textContent="Code copié. Envoyez-le à l'autre téléphone par message."},()=>{})}catch(e){}});
+}
+function importer(){const deS=S;pose("import",`<div class="corps"><h1>Code de transfert</h1><label for="ic">Collez ici le code copié sur l'autre téléphone</label><textarea class="champ" id="ic" rows="5"></textarea><p id="im" role="status"></p><button class="gros" id="ok">Récupérer le joueur</button><button class="btn" id="r">Retour</button></div>`);
+  peut("r",()=>deS?parent():joueurs());peut("ok",()=>{try{const d=JSON.parse(decodeURIComponent(escape(atob($("#ic").value.trim().replace(/^MINE1:/,"").replace(/\s/g,"")))));if(!valide(d))throw 0;
+    const l=J[d.id];if(l&&l.rev>d.rev){$("#im").textContent="Ce téléphone a déjà une partie plus avancée pour ce joueur. Rien n'a été changé.";return}S=migre(d);sauve();maison()}catch(e){$("#im").textContent="Ce code n'est pas complet. Recopiez-le en entier."}})}
+
+/* ---------- Démarrage ---------- */
+const hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot)hot.snapshot(()=>({id:S&&S.id,ses}));
+const demarre=d=>{if(d&&d.id&&J[d.id]){S=J[d.id];if(d.ses){ses=d.ses;question()}else maison()}else joueurs()};
+hot&&hot.ready?hot.ready(demarre):demarre(hot&&hot.data);
+}

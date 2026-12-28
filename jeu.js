@@ -300,6 +300,11 @@ function qCoupe(){
 }
 
 /* ---------- Fin d'expédition, coffre ---------- */
+// Bilan : 3 diamants sans faute, 2 si au moins 70 % du premier coup, sinon 1. Jamais zéro : finir la manche mérite déjà un bravo.
+const bilan=(prem,n)=>prem>=n?3:prem>=n*.7?2:1;
+const FELIC={3:["Sans faute, NOM !","Parfait, NOM !","Zéro erreur, NOM !"],2:["Presque tout juste !","Super, NOM !","Tout près du sans-faute !"],1:["Bravo NOM, tu as tenu bon !","Tu as fini, NOM !","Mine creusée, bravo NOM !"]};
+const confettis=()=>`<div class="conf" aria-hidden="true">${Array.from({length:26},(_,i)=>`<i style="left:${ent(2,96)}%;background:${["#ffc021","#e0243f","#3fc9c0","#bff0ff","#9b5fd0"][i%5]};animation-delay:${(Math.random()*.9+.5).toFixed(2)}s;animation-duration:${(Math.random()*1.2+1.8).toFixed(2)}s"></i>`).join("")}</div>`;
+const bilanHtml=(b,prem,n)=>`${b===3?confettis():""}<div class="bil b${b}" role="img" aria-label="${b} diamant${b>1?"s":""} sur 3">${[1,2,3].map(i=>`<span class="${i<=b?"gagne":""}" style="animation-delay:${i*.3}s">${gemme("#7fe3ff",i>b)}</span>`).join("")}</div><h1>${esc(al(FELIC[b]).replace("NOM",S.nom))}</h1>${b!==2?"":`<p>${prem} sur ${n} du premier coup</p>`}`;
 function fin(){
   const s=ses,d=auj(),avant=stade(S.exp);d.e++;S.exp++;const f=S.fl,j=jour();let nf=false;
   if(f.der!==j){nf=true;const m=f.der?ecart(f.der,j)-1:0;if(!f.der||m<0)f.n=Math.max(1,f.n+(f.der?0:1));else if(m<=f.bou){f.bou-=m;f.n++}else{f.n=Math.max(1,Math.floor(f.n/2)+1)}f.der=j;f.best=Math.max(f.best,f.n);if(f.n%5===0)f.bou=Math.min(2,f.bou+1)}
@@ -309,11 +314,12 @@ function fin(){
   const donneTenue=()=>{const c=BOUTIQUE.filter(b=>S.ach.indexOf(b[0])<0).slice(0,3);if(!c.length)return donneGemme();const b=al(c);S.ach.push(b[0]);if(b[3]==="peau")S.drag.peau=b[0];else S.drag.acc.push(b[0]);return{h:dragon(Math.max(1,stade(S.exp)),S.drag.peau,S.drag.acc),t:b[1],dino:1}};
   if(gros)g=donneTenue();else if(S.sansOs>=2||Math.random()<.5)g=donneOs();else{S.sansOs++;g=donneGemme()}
   const cles=Object.keys(S.jours).sort();while(cles.length>90)delete S.jours[cles.shift()];
-  ses=null;sauve();sons.fete();let n=0;
-  pose("fin",`<div class="corps fete"><button class="cof" id="cof" aria-label="Ouvrir le coffre">${coffre(0,gros)}</button><h1 id="ct">Tape !</h1></div>`);
+  const nq=s.plan.length,bi=bilan(s.prem,nq),bonus=bi===3?donneGemme():null; // sans faute : une gemme en plus du coffre
+  ses=null;sauve();let n=0;for(let i=1;i<=bi;i++)setTimeout(()=>bip([420+i*130,560+i*160]),i*300);if(bi===3)setTimeout(()=>sons.fete(),1300);
+  pose("fin",`<div class="corps fete">${bilanHtml(bi,s.prem,nq)}<button class="cof" id="cof" aria-label="Ouvrir le coffre">${coffre(0,gros)}</button><p id="ct">Tape !</p></div>`);
   peut("cof",()=>{n++;bip([200+n*120,300+n*120]);if(n<3){$("#cof").style.transform=`scale(${1+n*.12})`;return}if(n>3)return;sons.fete();
     const ev=stade(S.exp)>avant;
-    $(".corps").innerHTML=`<div class="cado ${g.dino?"large":""}">${g.h}</div><h1>${esc(g.t)}</h1><div class="petits">${S.opt.vrai?`<div>${gemme("#bff0ff")}+1</div>`:""}${nf?`<div>${flamme}${f.n}</div>`:""}</div>${barreHtml(s.av)}<p id="np" role="status">&nbsp;</p><button class="gros jouer" id="enc">${ev?"Oh !":pioche+"Encore !"}</button>${ev?"":`<button class="btn rond" id="m" aria-label="Retour à l'accueil">${maisonSvg}</button>`}`;
+    $(".corps").innerHTML=`<div class="cado ${g.dino?"large":""}">${g.h}</div><h1>${esc(g.t)}</h1><div class="petits">${bonus?`<div aria-label="Cadeau du sans-faute">${bonus.h}+1</div>`:""}${S.opt.vrai?`<div>${gemme("#bff0ff")}+1</div>`:""}${nf?`<div>${flamme}${f.n}</div>`:""}</div>${barreHtml(s.av)}<p id="np" role="status">&nbsp;</p><button class="gros jouer" id="enc">${ev?"Oh !":pioche+"Encore !"}</button>${ev?"":`<button class="btn rond" id="m" aria-label="Retour à l'accueil">${maisonSvg}</button>`}`;
     const ap=progres(),ici=tour;setTimeout(()=>{if(ici!==tour)return;$$(".prog u").forEach((u,i)=>{u.style.width=Math.round(ap.v[i]*100)+"%"});
       if(ap.niv>s.av.niv){$(".prog .nv").textContent=ap.niv;$(".prog").classList.add("monte");$("#np").textContent="Niveau "+ap.niv+" !";sons.fete()}},700);
     peut("enc",()=>ev?evolue(avant):partir(s.m));peut("m",maison)});

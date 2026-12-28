@@ -104,3 +104,8 @@ svg{display:block;width:100%;height:100%}
 .seg{flex:1;display:flex;gap:4px;height:18px}.seg i{flex:1;background:#0006;border-radius:6px;overflow:hidden}.seg i.ici{flex:2.4}.seg u{display:block;height:100%;background:var(--or);border-radius:6px;transition:width 1.1s ease-out}
 .prog.mini{max-width:none;padding:0 14px 7px}.prog.mini .seg{height:7px;gap:3px}.prog.mini .seg i,.prog.mini .seg u{border-radius:4px}.prog.monte .nv{animation:pop .5s}.fete #np{font-size:22px;font-weight:700;color:var(--or);margin:-4px 0}
 .tps{display:grid;gap:4px}.tps div{display:flex;align-items:center;gap:8px;font-size:14px}.tps span{width:62px;text-align:right;white-space:nowrap}.tps i{flex:1;height:16px;background:#eadcf0;border-radius:4px;overflow:hidden}.tps u{display:block;height:100%;background:#a9782c}.tps u.vite{background:var(--vert)}.tps b{width:30px}
+.bil{display:flex;justify-content:center;align-items:flex-end;gap:10px}.bil span{width:70px;height:70px}.bil span:nth-child(2){width:90px;height:90px}.bil svg{width:100%;height:100%}.bil .gagne{animation:gem3 .5s both cubic-bezier(.3,1.6,.5,1);filter:drop-shadow(0 0 9px #7fe3ff99)}
+@keyframes gem3{from{transform:scale(0) rotate(-40deg)}to{transform:none}}#ct{font-size:28px;font-weight:700;margin:0}
+.conf{position:fixed;inset:0;overflow:hidden;pointer-events:none}.conf i{position:absolute;top:-20px;width:10px;height:16px;border-radius:2px;animation:tombe 2s linear both}@keyframes tombe{to{transform:translateY(105vh) rotate(620deg)}}
+@media(prefers-reduced-motion:reduce){.conf{display:none}}
+@media(max-height:600px){.bil span{width:54px;height:54px}.bil span:nth-child(2){width:70px;height:70px}.fete .cof{width:min(170px,46vw)}.fete h1{font-size:29px}}

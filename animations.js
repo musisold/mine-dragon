@@ -60,3 +60,24 @@ function animer(box,x,o,y,opt){
   }
   return fin/v;
 }
+
+// Grands nombres : plaques de 100, barres de 10, unités. 10 unités deviennent une barre, 10 barres une plaque (et l'inverse pour enlever).
+function animerBlocs(box,x,o,y,opt){
+  const v=(opt&&opt.v)||1,jeton=box.dataset.run=String(Math.random()),apres=(ms,f)=>setTimeout(()=>{if(box.isConnected&&box.dataset.run===jeton)f()},ms/v);
+  const ch=n=>[Math.floor(n/100),Math.floor(n/10)%10,n%10],r=o==="+"?x+y:x-y,A=ch(x),B=ch(y),cl=["pl","ba","un"];
+  // une rangée : c = [plaques, barres, unités] ; moins = combien s'en vont ; neuf = combien viennent d'être échangées ; groupe = colonne où entourer 10 pièces
+  const rang=(c,k)=>{k=k||{};return`<div class="rang">${c.map((n,i)=>`<span class="col">${Array.from({length:n},(_,j)=>`<i class="${cl[i]} ${k.coul||(k.deux&&j>=k.deux[i]?"b":"a")}${k.moins&&j>=n-k.moins[i]?" part":""}${(k.neuf&&j>=n-k.neuf[i])||(k.groupe===i&&j<10)?" neuf":""}"></i>`).join("")}</span>`).join("")}</div>`};
+  const dit=(t,h)=>{box.innerHTML=`<div class="tot">${t}</div>${h}`};box.className="blocs";box.style.height="";let t=0;const pas=(d,f)=>{apres(t,f);t+=d};
+  if(o==="+"){
+    let c=A.map((n,i)=>n+B[i]);pas(1400,()=>dit(`${x} + ${y}`,rang(A,{coul:"a"})+rang(B,{coul:"b"})));
+    {const d=c.slice();pas(1100,()=>dit("On rassemble",rang(d,{deux:A})))}
+    for(const i of[2,1])if(c[i]>=10){const d=c.slice(),nom=i===2?"10 unités = 1 dizaine":"10 dizaines = 1 centaine";pas(1100,()=>dit(nom,rang(d,{groupe:i})));c=c.slice();c[i]-=10;c[i-1]++;const e=c.slice(),ne=[0,0,0];ne[i-1]=1;pas(900,()=>dit(nom,rang(e,{neuf:ne})))}
+    const f=c;pas(1000,()=>dit(`<b>${r}</b>`,rang(f)));
+  }else{
+    let c=A.slice();pas(1100,()=>dit(`${x}`,rang(A)));
+    const casse=i=>{if(c[i-1]===0&&i===2)casse(1);c=c.slice();c[i-1]--;c[i]+=10;const e=c.slice(),ne=[0,0,0];ne[i]=10;pas(1100,()=>dit(i===2?"1 dizaine = 10 unités":"1 centaine = 10 dizaines",rang(e,{neuf:ne})))};
+    if(c[2]<B[2])casse(2);if(c[1]<B[1])casse(1);
+    const d=c.slice();pas(1500,()=>dit(`On enlève ${y}`,rang(d,{moins:B})));const f=c.map((n,i)=>n-B[i]);pas(1000,()=>dit(`<b>${r}</b>`,rang(f)));
+  }
+  return t/v;
+}

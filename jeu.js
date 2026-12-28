@@ -12,7 +12,7 @@ const net={db:null,pret:false,etat:"attente",sale:{},occupe:false,t:0};
 function valide(d){return!!d&&d.v>=1&&typeof d.id==="string"&&/^j[a-z0-9]+$/.test(d.id)&&typeof d.nom==="string"&&typeof d.rev==="number"}
 function neuf(nom){return{v:1,id:"j"+Date.now().toString(36)+ent(100,999),nom,rev:0,exp:0,or:0,gem:{},os:{},drag:{nom:"",peau:"emeraude",acc:[]},ach:["emeraude"],cof:0,sansOs:0,
  jours:{},fl:{n:0,best:0,der:"",bou:2},f:{},pas:{l:0,run:0,rate:0,n:0,ok:0,p:{}},rap:{l:0,run:0,rate:0,n:0,ok:0,p:{}},mots:{jn:0,jok:0,kn:0,kok:0,vn:0,vok:0,vus:{},der:[],apo:false},
- opt:{sou:true,mul:false,div:false,apo:"auto",son:true,lim:2.5,vrai:true},prog:{},mes:[],ecl:0,bons:[],rec:clone(RECOMPENSES)}}
+ opt:{sou:true,mul:false,div:false,apo:"auto",son:true,lim:2.5,vrai:true,mots:true},prog:{},mes:[],cal:"20",age:0,ecl:0,bons:[],rec:clone(RECOMPENSES)}}
 // COMPATIBILITÉ : une partie d'une ancienne version reçoit les champs qui lui manquent ; rien de ce qu'elle contient n'est effacé.
 // Règles : ne jamais renommer un champ, un calcul ("7+2") ou un objet ; seulement en ajouter dans neuf(). Sinon, convertir ici.
 const objet=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
@@ -67,25 +67,27 @@ const MIN=6e4,JOURMS=864e5;
 const lire=k=>{const m=k.match(/(\d+)(\D)(\d+)/);return{a:+m[1],o:m[2],b:+m[3]}};
 const rep=k=>{const{a,o,b}=lire(k);return o==="+"?a+b:o==="-"?a-b:o==="x"?a*b:a/b};
 const SIG={"+":"+","-":"−","x":"×",":":"÷"};
-function etapes(){return ETAPES.filter(e=>(S.opt.sou||e.id.indexOf("sou"))&&(e.id!=="mul"||S.opt.mul)&&(e.id!=="div"||S.opt.div))}
+const petit=()=>S.cal==="20",NV=()=>NIVEAUX[S.cal]||NIVEAUX[20];
+function etapes(){return(ETAPES_PAR[S.cal]||ETAPES).filter(e=>(S.opt.sou||e.id.indexOf("sou"))&&(e.id!=="mul"||S.opt.mul)&&(e.id!=="div"||S.opt.div))}
 const boite=k=>{const f=S.f[k];return!f?-1:f[5]===0?0:f[5]===1?(f[3]>=1?2:1):f[3]>=1?3:2}; // 3 = su par cœur
 const solide=k=>boite(k)>=2||(S.f[k]&&S.f[k][1]>=3);
 const nbCoeur=()=>Object.keys(S.f).filter(k=>boite(k)===3).length;
-// Une étape est franchie quand 60 % des calculs sont solides, ou tout de suite si 8 calculs variés sont presque tous sus par cœur.
+// Une étape est franchie quand 60 % des calculs sont solides, ou tout de suite si 8 calculs variés sont presque tous rapides, ou si les 4 premiers le sont tous. Elle le reste.
 const vusDe=e=>e.f.filter(k=>boite(k)>=0),aise=(e,min)=>{const v=vusDe(e);return v.length>=min&&v.filter(k=>boite(k)===3).length>=v.length*.85};
-const franchie=e=>e.f.filter(solide).length>=e.f.length*.6||aise(e,8);
+const vif=e=>aise(e,1)&&vusDe(e).every(k=>boite(k)===3);
+const franchie=e=>S.prog[e.id]>=1||(vif(e)&&vusDe(e).length>=4)||e.f.filter(solide).length>=e.f.length*.6||aise(e,8);
 function ouvertes(){const r=[];const t=etapes();for(const e of t){r.push(e);if(e.id!=="mul"&&e.id!=="div"&&!franchie(e))break}
   t.forEach(e=>{if((e.id==="mul"||e.id==="div")&&r.indexOf(e)<0)r.push(e)});return r}
 // La paroi des dizaines s'ouvre quand 90 % des calculs jusqu'à 20 sont sus par cœur (ou si le parent l'ouvre), puis reste ouverte.
 const partCoeur=()=>{const l=[].concat(...etapes().filter(e=>e.id!=="mul"&&e.id!=="div").map(e=>e.f));return l.filter(k=>boite(k)===3).length/l.length};
-const paroiOuverte=()=>S.opt.par===true||partCoeur()>=.9;
+const paroiOuverte=()=>petit()&&(S.opt.par===true||partCoeur()>=.9);
 let recents=[];
 // Progrès total : un morceau par étape, le dernier pour « tout ≤ 20 par cœur ». S.prog garde le meilleur niveau atteint, la barre ne recule donc jamais.
 function progres(){
   const t=etapes().filter(e=>e.id!=="mul"&&e.id!=="div"),P=S.prog,v=[];let libre=true;
   const garde=(id,x)=>{P[id]=Math.max(P[id]||0,x);v.push(P[id]);if(P[id]<1)libre=false};
-  t.forEach(e=>{if(!libre){v.push(0);return}const but=e.f.length*.6;let n=0;e.f.forEach(k=>{const b=boite(k);n+=solide(k)?1:b===1?.6:b===0?.25:0});garde(e.id,franchie(e)?1:Math.min(.95,Math.max(n/but,aise(e,1)?vusDe(e).length/8:0)))});
-  if(libre)garde("coeur",paroiOuverte()?1:Math.min(.95,partCoeur()/.9));else v.push(0);
+  t.forEach(e=>{if(!libre){v.push(0);return}const but=e.f.length*.6;let n=0;e.f.forEach(k=>{const b=boite(k);n+=solide(k)?1:b===1?.6:b===0?.25:0});garde(e.id,franchie(e)?1:Math.min(.95,Math.max(n/but,vif(e)?vusDe(e).length/4:aise(e,1)?vusDe(e).length/8:0)))});
+  if(libre)garde(petit()?"coeur":"coeur"+S.cal,paroiOuverte()||partCoeur()>=.9?1:Math.min(.95,partCoeur()/.9));else v.push(0);
   const i=v.findIndex(x=>x<1);return{v,niv:i<0?v.length:i+1}}
 const barreHtml=(g,mini)=>`<div class="prog${mini?" mini":""}" role="img" aria-label="Niveau ${g.niv} sur ${g.v.length}">${mini?"":`<b class="nv">${g.niv}</b>`}<div class="seg">${g.v.map((x,i)=>`<i class="${i===g.niv-1?"ici":""}"><u style="width:${Math.round(x*100)}%"></u></i>`).join("")}</div>${mini?"":`<span>${couronne}</span>`}</div>`;
 const couronne=`<svg viewBox="0 0 40 32" aria-hidden="true"><path d="M4 9l8 7 8-13 8 13 8-7-4 20H8z" fill="#ffc021" stroke="#c98500" stroke-width="2" stroke-linejoin="round"/><circle cx="20" cy="20" r="3" fill="#e0243f"/></svg>`;
@@ -96,7 +98,7 @@ function choisir(facile){
   const enCours=tous.filter(k=>boite(k)>=0&&boite(k)<2).length,ne=o.filter(e=>e.f.some(k=>boite(k)<0&&recents.indexOf(k)<0)),der=o.filter(e=>e.id!=="mul"&&e.id!=="div").pop();
   const vieux=()=>al(su.slice().sort((x,y)=>S.f[x][0]-S.f[y][0]||S.f[x][2]-S.f[y][2]).slice(0,5)); // les moins souvent vus
   // Nouveau calcul : surtout dans la dernière étape ouverte ; du plus simple au plus dur, ou directement plus dur si tout va vite
-  const nouveau=simple=>{const e=ne.indexOf(der)>=0&&Math.random()<.65?der:al(ne),c=e.f.filter(k=>boite(k)<0&&recents.indexOf(k)<0).sort((x,y)=>rep(x)-rep(y));
+  const nouveau=simple=>{const av=o[o.indexOf(der)-1],e=ne.indexOf(der)>=0&&Math.random()<(av&&vif(av)?.92:.65)?der:al(ne),c=e.f.filter(k=>boite(k)<0&&recents.indexOf(k)<0).sort((x,y)=>rep(x)-rep(y));
     if(simple||!aise(e,3))return c[ent(0,Math.min(simple?2:5,c.length-1))];return c[ent(Math.floor(c.length*.4),c.length-1)]};
   let k;const x=Math.random();
   if(facile)k=du.length?al(du):ne.length&&(!su.length||enCours<3)?nouveau(true):su.length?vieux():al(t);
@@ -111,12 +113,12 @@ function mesurer(k,ms,v){S.mes.push([k,Math.round(ms/10)*10,v,S.opt.clav===true?
 const mediane=l=>{const t=l.slice().sort((a,b)=>a-b),n=t.length;return n?n%2?t[(n-1)/2]:(t[n/2-1]+t[n/2])/2:0};
 const sec=x=>(x/1000).toFixed(1).replace(".",",")+" s";
 function tempsHtml(){
-  const cl=S.opt.clav===true?1:0,M=S.mes.filter(m=>m[1]<60000&&m[3]===cl),B=M.filter(m=>m[2]===rep(m[0])),L=S.opt.lim*1000;
-  if(B.length<5)return`<h2>Temps de réponse</h2><p class="note">Les temps s'afficheront après quelques calculs.</p>`;
-  const bornes=[[0,1000,"0–1"],[1000,1500,"1–1,5"],[1500,2000,"1,5–2"],[2000,2500,"2–2,5"],[2500,3000,"2,5–3"],[3000,4000,"3–4"],[4000,6000,"4–6"],[6000,10000,"6–10"],[10000,1e9,"10 +"]].map(b=>({t:b[2],vite:b[1]<=L,n:B.filter(m=>m[1]>=b[0]&&m[1]<b[1]).length})),mx=Math.max(...bornes.map(b=>b.n));
+  const cl=S.opt.clav===true?1:0,ici=[].concat(...(ETAPES_PAR[S.cal]||ETAPES).map(e=>e.f)),M=S.mes.filter(m=>m[1]<60000&&m[3]===cl&&ici.indexOf(m[0])>=0),B=M.filter(m=>m[2]===rep(m[0])),L=S.opt.lim*1000;
+  const fz=petit()?1:S.cal==="100"?2:3;if(B.length<5)return`<h2>Temps de réponse</h2><p class="note">Les temps s'afficheront après quelques calculs.</p>`;
+  const lb=x=>String(x*fz).replace(".",","),bd=[0,1,1.5,2,2.5,3,4,6,10],bornes=bd.map((x,i)=>i<8?[x*fz*1000,bd[i+1]*fz*1000,lb(x)+"–"+lb(bd[i+1])]:[x*fz*1000,1e9,lb(x)+" +"]).map(b=>({t:b[2],vite:b[1]<=L,n:B.filter(m=>m[1]>=b[0]&&m[1]<b[1]).length})),mx=Math.max(...bornes.map(b=>b.n));
   const F=M.filter(m=>m[2]!==rep(m[0]));
   return`<h2>Temps de réponse</h2><p>Temps habituel : <b>${sec(mediane(B.map(m=>m[1])))}</b> pour une bonne réponse${F.length>2?`, ${sec(mediane(F.map(m=>m[1])))} pour une erreur`:""}. Du premier coup : ${Math.round(B.length/M.length*100)} % sur ${M.length} calculs.</p>
-  <div class="tps">${bornes.map(b=>`<div><span>${b.t} s</span><i><u class="${b.vite?"vite":""}" style="width:${b.n/mx*100}%"></u></i><b>${b.n}</b></div>`).join("")}</div><p class="note">En vert : compté « par cœur ». Deux bosses séparées montrent où finit le par cœur et où commence le calcul.</p>
+  <div class="tps">${bornes.map(b=>`<div><span>${b.t} s</span><i><u class="${b.vite?"vite":""}" style="width:${b.n/mx*100}%"></u></i><b>${b.n}</b></div>`).join("")}</div><p class="note">${petit()?"En vert : compté « par cœur ». Deux bosses séparées montrent où finit le par cœur et où commence le calcul.":"En vert : compté « rapide »."}</p>
   ${etapes().map(e=>{const x=B.filter(m=>e.f.indexOf(m[0])>=0).map(m=>m[1]);return x.length<3?"":`<div class="lig"><span>${e.nom}</span><span>${sec(mediane(x))}</span></div>`}).join("")}
   <button class="btn" id="cm">Copier les mesures</button><p class="note" id="cn">Sans prénom. À coller dans une conversation pour les faire analyser.</p>`}
 const mesuresTexte=()=>"Mesures La mine du dragon ; limite "+S.opt.lim+" s\ncalcul;ms;réponse;juste;clavier;date\n"+S.mes.map(m=>{const d=new Date(m[4]*6e4);return[m[0],m[1],m[2],m[2]===rep(m[0])?1:0,m[3],jour(d)+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")].join(";")}).join("\n");
@@ -154,8 +156,15 @@ function joueurs(creer){
   :`<label for="nom">Ton prénom</label><input class="champ" id="nom" maxlength="14" autocomplete="off"><button class="gros" id="go">C'est parti !</button>${l.length?`<button class="btn" id="ret">Retour</button>`:`<button class="btn" id="imp">${window.FAMILLE?"J'ai un code secret":"J'ai déjà joué sur un autre téléphone"}</button>`}`}</div>`,creer&&l.length?1:0);
   $$("[data-j]").forEach(b=>b.onclick=()=>{S=J[b.dataset.j];sons.tic();maison()});
   peut("aj",()=>joueurs(true));peut("ret",()=>joueurs());peut("imp",importer);
-  peut("go",()=>{const n=$("#nom").value.trim();if(!n){$("#nom").focus();return}S=neuf(n);sauve();maison()});
+  peut("go",()=>{const n=$("#nom").value.trim();if(!n){$("#nom").focus();return}demandeAge(n)});
 }
+function demandeAge(nom){
+  pose("age",`<div class="corps nouv"><h1>Quel âge as-tu, ${esc(nom)} ?</h1><div class="ages">${[5,6,7,8,9,10,11,12].map(a=>`<button class="touche" data-a="${a}">${a}</button>`).join("")}<button class="touche large" data-a="13">13 et plus</button></div><button class="btn" id="r">Retour</button></div>`,1);
+  $$("[data-a]").forEach(b=>b.onclick=()=>{sons.tic();demandeCalc(nom,+b.dataset.a)});peut("r",()=>joueurs(true))}
+function demandeCalc(nom,age){
+  const l=Object.keys(NIVEAUX),bon=l.filter(k=>age>=NIVEAUX[k].age).pop();
+  pose("calculs",`<div class="corps nouv"><h1>Quels calculs veux-tu faire ?</h1>${l.map(k=>`<button class="gros niv ${k===bon?"":"doux"}" data-c="${k}"><b>${NIVEAUX[k].ex}</b><span>${NIVEAUX[k].nom}</span></button>`).join("")}<button class="btn" id="r">Retour</button></div>`,1);
+  $$("[data-c]").forEach(b=>b.onclick=()=>{S=neuf(nom);S.age=age;S.cal=b.dataset.c;S.opt.lim=NV().lim;sauve();sons.tic();maison()});peut("r",()=>demandeAge(nom))}
 function maison(){
   const dn=auj().e,e=dn?(dn-1)%3+1:0,st=stade(S.exp),gr=[150,190,220,245,260][st],tr=S.opt.modes===true;
   pose("maison",`<div class="scene respire grande">${decor}<div class="hud"><div class="pil flam" aria-label="Flamme : ${fl()} jours">${flamme}${fl()}</div><button class="pil qui" id="chg">${esc(S.nom)}</button><button class="pil fin" id="par" aria-label="Espace adulte, garder le doigt appuyé">${roue}</button></div>
@@ -171,7 +180,7 @@ function maison(){
 
 /* ---------- Expédition ---------- */
 const PLANS={x:"FcjcpccKpF",c:"FcccFccccF",p:"pppppp",m:"jKjKjK"};
-function partir(m){let plan=PLANS[m];if(m==="x"&&!S.exp)plan="FFjFpF";if(!paroiOuverte())plan=plan.replace(/p/g,S.exp?"c":"F");else if(!S.opt.par)S.opt.par=true;ses={m,plan:plan.split(""),i:0,or:0,gem:[],plus:0,coeur:0,prem:0,rev:[],aide:false,av:progres()};sons.tic();question()}
+function partir(m){let plan=PLANS[m];if(m==="x"&&!S.exp)plan="FFjFpF";if(!paroiOuverte())plan=plan.replace(/p/g,S.exp?"c":"F");else if(!S.opt.par)S.opt.par=true;if(S.opt.mots===false&&m!=="m")plan=plan.replace(/[jK]/g,"c");ses={m,plan:plan.split(""),i:0,or:0,gem:[],plus:0,coeur:0,prem:0,rev:[],aide:false,av:progres()};sons.tic();question()}
 let debut=0;
 function question(){
   if(lecteur)lecteur.pause();
@@ -188,7 +197,7 @@ function gagne(prem,coeur,duree){ // le rocher casse toujours : juste du premier
   const d=auj();d.q++;if(prem){d.ok++;ses.prem++}d.s+=Math.min(90,Math.round((Date.now()-debut)/1000));
   let g=prem?ent(2,4):2,gm=null;const r=Math.random();if(r<.1)gm=tireGemme();else if(r<.2)g+=8;if(coeur)g+=3;
   S.or+=g;ses.or+=g;if(gm){S.gem[gm[0]]=(S.gem[gm[0]]||0)+1;ses.gem.push(gm[0])}
-  $("#butin").innerHTML=gm?gemme(gm[2]):coeur?coeurSvg:piece;const z=$(".chemin .ici");if(z)z.className="fait";bulle(coeur&&!gm?"Par cœur !":gm?gm[1]+" !":prem?al(BRAVO):"On l'a eue ensemble !");
+  $("#butin").innerHTML=gm?gemme(gm[2]):coeur?coeurSvg:piece;const z=$(".chemin .ici");if(z)z.className="fait";bulle(coeur&&!gm?(petit()?"Par cœur !":"Rapide !"):gm?gm[1]+" !":prem?al(BRAVO):"On l'a eue ensemble !");
   $(".fosse").classList.add("casse");sons.ok();try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}
   ses.i++;sauve();const n=tour,base=gm?1900:1350,suite=()=>{if(n===tour&&ses)question()};$("#q").style.pointerEvents="none";setTimeout(suite,Math.max(base,duree||0));
   if(duree>base)setTimeout(()=>{if(n===tour&&$(".fosse"))A.addEventListener("click",suite,{once:true})},base); // toucher l'écran pour passer
@@ -197,6 +206,12 @@ function tireGemme(rare){const l=rare?GEMMES.slice(3):GEMMES;let r=Math.random()
 
 // Six réponses possibles, un seul toucher. Les pièges ressemblent à de vraies erreurs (à 1 ou 2 près, signe confondu, dizaine).
 function reponses(bon,a,o,b){
+  const melange=l=>l.sort(()=>Math.random()-.5);
+  if((o==="+"||o==="-")&&Math.max(a,b,bon)>20&&ses&&!petit()){ // grands nombres : erreurs de dizaine, de centaine ou d'unité, avec souvent le même dernier chiffre
+    const g=[a,b].every(x=>x%100===0)?100:[a,b].every(x=>x%10===0)?10:1,d=x=>[x,-x],gros=Math.max(a,b,bon)>=100;
+    const loin=g===1?[...d(10),...d(20),...(gros?d(100):[])]:g===10?(gros?[...d(100),...d(50)]:[...d(20),...d(30)]):[...d(200),...d(300)],pres=g===1?[...d(1),...d(2)]:g===10?[...d(10),...d(20)]:[...d(100),...d(50)];
+    const s=[bon],met=(l,n)=>{for(const x of melange(l.map(z=>bon+z)))if(n&&x>=0&&s.indexOf(x)<0){s.push(x);n--}};met(loin,3);met(pres,2);for(let k=1;s.length<6;k++)if(s.indexOf(bon+k*g)<0)s.push(bon+k*g);
+    return s.sort((x,y)=>x-y)}
   const pieges=[bon+1,bon-1,bon+2,bon-2];if(o==="+")pieges.push(Math.abs(a-b));if(o==="-")pieges.push(a+b);if(o==="x")pieges.push(a+b,bon+b,bon-b);if(bon>=10)pieges.push(bon-10,bon+10);
   const s=[bon],l=pieges.filter(x=>x>=0&&x!==bon).sort(()=>Math.random()-.5);let k=3;
   while(s.length<6){const x=l.length?l.pop():bon+k++;if(s.indexOf(x)<0)s.push(x)}
@@ -210,24 +225,27 @@ function saisie(sortie,bon,a,o,b,ok){
 // Pavé numérique : ok(valeur, ms avant la première touche)
 let touches=null;
 function pave(sortie,ok){let v="",t1=0,t2=0;const t0=Date.now(),maj=()=>{sortie.textContent=v||"\u00a0"};
-  const f=k=>{if(!sortie.isConnected)return;if(k==="ok"){if(v)ok(+v,t1-t0,()=>{v="";maj()},t2-t0);return}if(k==="eff")v=v.slice(0,-1);else if(v.length<3){v+=k;t2=Date.now();t1=t1||t2}maj()};
+  const f=k=>{if(!sortie.isConnected)return;if(k==="ok"){if(v)ok(+v,t1-t0,()=>{v="";maj()},t2-t0);return}if(k==="eff")v=v.slice(0,-1);else if(v.length<4){v+=k;t2=Date.now();t1=t1||t2}maj()};
   touches=f;const d=document.createElement("div");d.className="clav";d.innerHTML=[1,2,3,4,5,6,7,8,9,0].map(n=>`<button class="touche" data-k="${n}">${n}</button>`).join("")+`<button class="touche eff" data-k="eff">Effacer</button><button class="touche ok" data-k="ok">OK</button>`;
   d.querySelectorAll("button").forEach(b=>b.onclick=()=>f(b.dataset.k));maj();return d}
 addEventListener("keydown",e=>{if(ecran!=="jeu"||!touches)return;if(/^\d$/.test(e.key))touches(e.key);else if(e.key==="Backspace")touches("eff");else if(e.key==="Enter"&&e.target.tagName!=="BUTTON")touches("ok")});
-function aideCalc(k){const{a,o,b}=lire(k),r=rep(k);let t="";
+function etapesCalc(a,o,b){let c=a;const l=[],f=p=>{const d=c;c=o==="+"?c+p:c-p;l.push(`${l.length?"":d+" "}${SIG[o]} ${p} = ${c}`)};
+  for(const s of[100,10,1]){const p=Math.floor(b/s)%10*s;if(!p)continue;const x=c%(10*s),bord=o==="+"?10*s-x:x;if(s<100&&x>0&&bord>0&&p>bord){f(bord);f(p-bord)}else f(p)}
+  return l.join(", puis ").replace(/= (\d+)$/,"= <b>$1</b>")+"."}
+function aideCalc(k){const{a,o,b}=lire(k),r=rep(k);let t="";if(!petit()&&(o==="+"||o==="-"))return etapesCalc(a,o,b);
   if(o==="+"){if(a<10&&a+b>10)t=`${a} + ${10-a} = 10, puis encore ${b-10+a}. Ça fait <b>${r}</b>.`;else if(a>10)t=`${a-10} + ${b} = ${a-10+b}, avec la dizaine : <b>${r}</b>.`;else t=`${a} et encore ${b}, ça fait <b>${r}</b>.`;return t}
   if(o==="-"){if(a>10&&b<10&&a%10<b&&a<20)t=`${a} − ${a-10} = 10, puis encore − ${b-a+10}. Il reste <b>${r}</b>.`;else t=`On enlève ${b}. Il reste <b>${r}</b>.`;return t}
   const n=o==="x"?a:b,m=o==="x"?b:r;return(o==="x"?`${a} fois ${b}, ça fait <b>${r}</b>.`:`${b} × <b>${r}</b> = ${a}, donc ${a} ÷ ${b} = <b>${r}</b>.`)}
 function qCalc(facile){
   let k=null;const r=ses.rev.filter(x=>x.a<=ses.i)[0];if(r&&!facile){k=r.k;ses.rev.splice(ses.rev.indexOf(r),1)}
   k=k||choisir(facile);let{a,o,b}=lire(k);if((o==="+"||o==="x")&&Math.random()<.5)[a,b]=[b,a];
-  const q=$("#q");q.innerHTML=`<div class="calc"><em id="n1">${a}</em> ${SIG[o]} <em id="n2">${b}</em> = <span id="r"></span></div><div id="ai" hidden class="aide"><p id="at"></p><div id="an"></div></div>`;let rate=false;
+  const bloc=!petit()&&(o==="+"||o==="-"),anime=bloc?animerBlocs:animer;const q=$("#q");q.innerHTML=`<div class="calc${petit()?"":" grand"}"><em id="n1">${a}</em> ${SIG[o]} <em id="n2">${b}</em> = <span id="r"></span></div><div id="ai" hidden class="aide"><p id="at"></p><div id="an"></div></div>`;let rate=false;
   q.appendChild(saisie($("#r"),rep(k),a,o,b,(v,ms,vide,der)=>{
     if(!rate)mesurer(k,ms,v);
-    if(v===rep(k)){let c=false;if(!rate)c=noter(k,true,ms,der);let du=0;if(!rate&&S.opt.anim!==false){q.querySelector(".clav").style.display="none";const x=$("#ai");x.hidden=false;x.className="";$("#at").hidden=true;q.querySelector(".calc").style.margin="14px 0";du=animer($("#an"),a,o===":"?":":o,b,{v:c?1.6:1,sous:[$("#n1"),$("#n2")]})}
+    if(v===rep(k)){let c=false;if(!rate)c=noter(k,true,ms,der);let du=0;if(!rate&&S.opt.anim!==false){q.querySelector(".clav").style.display="none";const x=$("#ai");x.hidden=false;x.className="";$("#at").hidden=true;q.querySelector(".calc").style.margin="14px 0";du=anime($("#an"),a,o===":"?":":o,b,{v:c?(bloc?2.2:1.6):bloc?1.3:1,sous:[$("#n1"),$("#n2")]})}
       gagne(!rate,c,du)}
     else{if(!rate){rate=true;noter(k,false,ms,der);if(ses.i+3<ses.plan.length)ses.rev.push({k,a:ses.i+3})}
-      sons.non();bulle(al(PRESQUE));const x=$("#ai");x.hidden=false;$("#at").innerHTML=aideCalc(k);animer($("#an"),a,o,b,{v:.8,sous:[$("#n1"),$("#n2")]});vide()}}));
+      sons.non();bulle(al(PRESQUE));const x=$("#ai");x.hidden=false;$("#at").innerHTML=aideCalc(k);anime($("#an"),a,o,b,{v:.8,sous:[$("#n1"),$("#n2")]});vide()}}));
 }
 
 /* ---------- Paroi : passage de la dizaine ---------- */
@@ -366,17 +384,17 @@ function parent(){
   const o=(id,t,v)=>`<label class="opt"><input type="checkbox" data-o="${id}" ${v?"checked":""}>${t}</label>`;
   pose("parent",`<div class="par corps"><div class="top" style="padding:0"><button class="x" id="x" aria-label="Retour">‹</button><h1 style="font-size:27px">Progrès de ${esc(S.nom)}</h1></div>
   ${window.FAMILLE?`<h2>Code secret</h2><p>${FAMILLE.code()?"Ce téléphone est relié. Tapez le même code sur un autre téléphone pour y retrouver tous les joueurs.":"Choisissez une phrase secrète et tapez-la sur chaque téléphone : tous les joueurs y seront."}</p><button class="btn" id="fam" style="width:100%">${FAMILLE.code()?"Changer de code":"Entrer un code secret"}</button>${FAMILLE.code()?`<button class="btn" id="fc" style="width:100%;margin-top:8px">Copier le lien d'accès</button><p class="note" id="fs">Ce lien donne accès à tous les joueurs, sans code à taper. À n'envoyer qu'à la famille.</p>`:""}`:""}<h2>Minutes de jeu, 7 derniers jours</h2><div class="sem">${js.map(x=>`<div>${x[1]||""}<i style="height:${x[1]/mx*68}px"></i>${x[0]}</div>`).join("")}</div>
-  <p>${S.exp} parties finies. Record de flamme : ${S.fl.best} jour${S.fl.best>1?"s":""}. Protections : ${S.fl.bou} (un jour manqué n'éteint pas la flamme).${net.etat==="ok"?"":" Progrès gardés sur ce téléphone seulement."}</p><h2>Calculs sus par cœur</h2><p class="note">Par cœur : réponse en moins de ${String(S.opt.lim).replace(".",",")} s. Le calcul revient alors après 1 jour, 3 jours, une semaine, etc. Juste mais plus lent : il revient vite. Faux : il revient tout de suite.</p><label class="opt">Limite « par cœur » <select id="lim" class="champ" style="width:auto">${[2,2.5,3,4].map(x=>`<option value="${x}" ${x===S.opt.lim?"selected":""}>${String(x).replace(".",",")} s</option>`).join("")}</select></label>${etapes().map(e=>{const n=e.f.filter(k=>boite(k)>=3).length;return`<div><div class="lig"><span>${e.nom}</span><span>${n} / ${e.f.length}</span></div><div class="barre"><b style="width:${n/e.f.length*100}%"></b></div></div>`}).join("")}${tempsHtml()}
+  <p>${S.exp} parties finies. Record de flamme : ${S.fl.best} jour${S.fl.best>1?"s":""}. Protections : ${S.fl.bou} (un jour manqué n'éteint pas la flamme).${net.etat==="ok"?"":" Progrès gardés sur ce téléphone seulement."}</p><h2>${petit()?"Calculs sus par cœur":"Calculs rapides"}</h2><label class="opt">Niveau <select id="cal" class="champ" style="width:auto">${Object.keys(NIVEAUX).map(k=>`<option value="${k}" ${k===S.cal?"selected":""}>${NIVEAUX[k].nom}</option>`).join("")}</select></label><p class="note">${petit()?"Par cœur":"Rapide"} : réponse en moins de ${String(S.opt.lim).replace(".",",")} s. Le calcul revient alors après 1 jour, 3 jours, une semaine, etc. Juste mais plus lent : il revient vite. Faux : il revient tout de suite.</p><label class="opt">Limite « ${petit()?"par cœur":"rapide"} » <select id="lim" class="champ" style="width:auto">${NV().lims.map(x=>`<option value="${x}" ${x===S.opt.lim?"selected":""}>${String(x).replace(".",",")} s</option>`).join("")}</select></label>${etapes().map(e=>{const n=e.f.filter(k=>boite(k)>=3).length;return`<div><div class="lig"><span>${e.nom}</span><span>${n} / ${e.f.length}</span></div><div class="barre"><b style="width:${n/e.f.length*100}%"></b></div></div>`}).join("")}${tempsHtml()}
   <p>${dur.length?`<b>À revoir :</b> ${dur.map(k=>k.replace(/\D/,x=>" "+SIG[x]+" ")).join(", ")}`:"Aucun calcul difficile repéré pour l'instant."}</p>
-  <h2>Table d'addition de 1 à 10</h2><div class="tab">${tab}</div><p class="note">Ligne + colonne. Gris : pas vu. Orange : en apprentissage. Vert clair : presque. Vert foncé : par cœur.</p>
-  <h2>Passage de la dizaine</h2><div>${o("par","Paroi des dizaines ouverte",paroiOuverte())}</div>${paroiOuverte()?"":`<p class="note">Elle s'ouvrira toute seule quand 90 % des calculs jusqu'à 20 seront sus par cœur (${Math.round(partCoeur()*100)} % aujourd'hui).</p>`}<p ${S.pas.n?"":"hidden"}>Additions : ${nv[S.pas.l]} (${pc(S.pas.ok,S.pas.n)} du premier coup). ${S.rap.n?`Soustractions : ${nv[S.rap.l]} (${pc(S.rap.ok,S.rap.n)}).`:"Les soustractions s'ouvrent quand les additions sont sues de tête."}</p>
+  ${petit()?`<h2>Table d'addition de 1 à 10</h2><div class="tab">${tab}</div><p class="note">Ligne + colonne. Gris : pas vu. Orange : en apprentissage. Vert clair : presque. Vert foncé : par cœur.</p>
+  <h2>Passage de la dizaine</h2><div>${o("par","Paroi des dizaines ouverte",paroiOuverte())}</div>${paroiOuverte()?"":`<p class="note">Elle s'ouvrira toute seule quand 90 % des calculs jusqu'à 20 seront sus par cœur (${Math.round(partCoeur()*100)} % aujourd'hui).</p>`}<p ${S.pas.n?"":"hidden"}>Additions : ${nv[S.pas.l]} (${pc(S.pas.ok,S.pas.n)} du premier coup). ${S.rap.n?`Soustractions : ${nv[S.rap.l]} (${pc(S.rap.ok,S.rap.n)}).`:"Les soustractions s'ouvrent quand les additions sont sues de tête."}</p>`:""}
   <h2>Mots</h2><p>Bon nombre de jetons : ${pc(m.jok,m.jn)}. Mots séparés : ${pc(m.kok,m.kn)}. Verbe trouvé : ${pc(m.vok,m.vn)}. (Du premier coup.)</p><p class="note">Apostrophes : ${apoOuvert()?"ouvertes":`elles viendront quand 18 des 20 dernières phrases simples seront justes du premier coup (${m.der.filter(Boolean).length} sur ${m.der.length} pour l'instant)`}.</p>
-  <h2>Contenu</h2><div>${o("sou","Soustractions",S.opt.sou)}${o("mul","Multiplications jusqu'à 20",S.opt.mul)}${o("div","Divisions jusqu'à 20",S.opt.div)}${o("apo","Phrases avec apostrophe dès maintenant",S.opt.apo==="oui")}${o("modes","Boutons séparés Calculs, Paroi et Mots sur l'accueil",S.opt.modes===true)}${o("clav","Taper la réponse au clavier au lieu des 6 choix",S.opt.clav===true)}${o("anim","Animations avec les tas de pièces",S.opt.anim!==false)}${o("son","Sons",S.opt.son)}</div>
+  <h2>Contenu</h2><div>${o("sou","Soustractions",S.opt.sou)}${o("mul",petit()?"Multiplications jusqu'à 20":"Tables de multiplication jusqu'à 10 × 10",S.opt.mul)}${o("div",petit()?"Divisions jusqu'à 20":"Divisions (tables jusqu'à 10)",S.opt.div)}${o("mots","Exercices de mots",S.opt.mots!==false)}${o("apo","Phrases avec apostrophe dès maintenant",S.opt.apo==="oui")}${o("modes","Boutons séparés Calculs, Paroi et Mots sur l'accueil",S.opt.modes===true)}${o("clav","Taper la réponse au clavier au lieu des 6 choix",S.opt.clav===true)}${o("anim","Animations avec les tas de pièces",S.opt.anim!==false)}${o("son","Sons",S.opt.son)}</div>
   <h2>Bons pour la vraie vie</h2><div>${o("vrai","Proposer des bons à "+esc(S.nom),S.opt.vrai)}</div>${S.opt.vrai?`${S.bons.map((b,i)=>b.ok?"":`<div class="opt"><span style="flex:1"><b>${esc(b.t)}</b>, choisi le ${esc(b.d.split("-").reverse().join("/"))}</span><button class="btn" data-d="${i}">C'est fait</button></div>`).join("")}<p class="note">Une expédition finie donne 1 éclat (${S.ecl} en réserve). Changez les idées et leur prix en éclats. Une idée vidée disparaît.</p>${S.rec.concat([["",30]]).map((x,i)=>`<div style="display:flex;gap:8px"><input class="champ" style="flex:1" maxlength="40" data-rn="${i}" value="${esc(x[0])}" aria-label="Récompense ${i+1}" placeholder="Autre idée"><input class="champ" style="width:84px" type="number" min="1" max="999" data-rp="${i}" value="${+x[1]}" aria-label="Prix en éclats"></div>`).join("")}`:""}
   <h2>Sauvegarde</h2><p>${net.etat==="ok"?"Sauvegarde en ligne active. "+(window.FAMILLE?"Les parties sont partagées entre les téléphones reliés.":"Ouvrez ce même jeu avec le même compte sur un autre téléphone : les joueurs y seront."):window.FAMILLE?"Les progrès sont gardés sur ce téléphone seulement. Entrez un code secret, en haut de cette page, pour les partager.":"Sauvegarde en ligne indisponible ici : les progrès sont gardés sur ce téléphone. Le code ci-dessous permet de les déplacer."}</p>
   <div class="deux"><button class="btn" id="cop">Copier le code</button><button class="btn" id="imp">Coller un code</button></div><div id="zc"></div>
   <label for="nn">Prénom du joueur</label><input class="champ" id="nn" maxlength="14" value="${esc(S.nom)}"></div>`);
-  peut("x",maison);peut("imp",importer);$("#lim").onchange=e=>{S.opt.lim=+e.target.value;sauve();parent()};$("#nn").onchange=e=>{const v=e.target.value.trim();if(v){S.nom=v;sauve()}};
+  peut("x",maison);peut("imp",importer);$("#lim").onchange=e=>{S.opt.lim=+e.target.value;sauve();parent()};$("#cal").onchange=e=>{S.cal=e.target.value;S.opt.lim=NV().lim;recents=[];sauve();const y=scrollY;parent();scrollTo(0,y)};$("#nn").onchange=e=>{const v=e.target.value.trim();if(v){S.nom=v;sauve()}};
   $$("[data-o]").forEach(c=>c.onchange=()=>{const k=c.dataset.o;S.opt[k]=k==="apo"?(c.checked?"oui":"auto"):c.checked;sauve();const y=scrollY;parent();scrollTo(0,y)});
   $$("[data-d]").forEach(b=>b.onclick=()=>{S.bons[+b.dataset.d].ok=1;sauve();const y=scrollY;parent();scrollTo(0,y)});
   $$("[data-rn],[data-rp]").forEach(e=>e.onchange=()=>{const l=$$("[data-rn]").map((n,i)=>[n.value.trim(),Math.max(1,Math.min(999,Math.round(+$$("[data-rp]")[i].value)||30))]).filter(x=>x[0]),plus=l.length!==S.rec.length;S.rec=l;sauve();if(plus){const y=scrollY;parent();scrollTo(0,y)}});
